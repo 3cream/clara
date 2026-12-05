@@ -46,7 +46,7 @@ Clara's portrait is `public/clara.jpg` (full size in `faces/clara.jpg`). It show
 
 The live face is a real-time video of Clara that moves her lips, blinks and reacts as she talks. It comes from [Anam](https://lab.anam.ai). Anam also gives her a natural voice and listens to your microphone. Claude still writes every word she says.
 
-Clara's custom face is already made in your Anam account (it's called "Clara 2" in the Lab), from `faces/clara.jpg`, on Anam's realistic Cara 4 model. `.env.example` holds her avatar ID, her voice and her warm facial style.
+Clara's custom face and voice are already made in your Anam account. Her face is "Clara 2" in the Lab, made from `faces/clara.jpg` on Anam's realistic Cara 4 model. Her voice is "Clara": an original voice designed in ElevenLabs to fit her face, then cloned into Anam so it runs on Anam's fast speech engine at no extra cost. `.env.example` holds both IDs and her warm facial style.
 
 1. Copy `.env.example` to `.env` if you haven't.
 2. In the [Anam Lab](https://lab.anam.ai), make an API key and type it after `ANAM_API_KEY=` in `.env` yourself. Use the same Anam account Clara's face was made in. Never paste the key into a chat.
