@@ -17,8 +17,10 @@ const VIDEO_ID = "clara-live-video";
 
 type LiveState = "off" | "connecting" | "playing";
 
-export function CallScreen({ demo, avatar, avatarVoice, voiceRate, studentId, onEnd }: {
+export function CallScreen({ demo, avatar, avatarVoice, voiceRate, avatarProblem, studentId, onEnd }: {
   demo: boolean;
+  /** Why the server can't start the live face, if it can't. Shown as the same yellow note. */
+  avatarProblem: string | null;
   /** Set when the server can speak in Clara's ElevenLabs voice, for when the live face is off. */
   voiceRate: number | null;
   /** Who's calling, so Clara remembers them. Null for a new student. */
@@ -44,7 +46,7 @@ export function CallScreen({ demo, avatar, avatarVoice, voiceRate, studentId, on
   // Live face (Anam). Falls back to the photo and browser speech if it fails.
   const [live, setLive] = useState<LiveState>(avatar ? "connecting" : "off");
   // Why the live face failed, shown on screen so a broken setup isn't mistaken for "just a photo".
-  const [liveProblem, setLiveProblem] = useState<string | null>(null);
+  const [liveProblem, setLiveProblem] = useState<string | null>(avatar ? null : avatarProblem);
 
   // Refs hold live call state so speech callbacks always see current values.
   const session = useRef<string | null>(null);

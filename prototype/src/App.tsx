@@ -105,7 +105,7 @@ export default function App() {
 
   if (parent) return <ParentPage onBack={() => { window.location.hash = ""; setParent(false); refreshStudents(); }} />;
   if (screen === "ringing") return <Ringing name={callerName} onAccept={accept} onDecline={decline} />;
-  if (screen === "call") return <CallScreen demo={health?.mode === "demo"} avatar={health?.avatar ?? false} avatarVoice={health?.avatarVoice ?? null} voiceRate={health?.voice?.sampleRate ?? null} studentId={selected} onEnd={endCall} />;
+  if (screen === "call") return <CallScreen demo={health?.mode === "demo"} avatar={health?.avatar ?? false} avatarVoice={health?.avatarVoice ?? null} voiceRate={health?.voice?.sampleRate ?? null} avatarProblem={health?.avatarProblem ?? null} studentId={selected} onEnd={endCall} />;
 
   if (screen === "ended" && summary) {
     return (
@@ -141,6 +141,9 @@ export default function App() {
         <PhoneIcon /> Get a call from {TUTOR.name}
       </button>
       {serverDown && <p className="warn">Can't reach the tutor server. Start it with npm run dev.</p>}
+      {health?.avatarProblem && (
+        <p className="warn">{health.avatarProblem}. Add it to .env, then stop the server with Ctrl+C and run npm run dev again.</p>
+      )}
       {health?.mode === "demo" && (
         <p className="hint">Demo mode: no Claude key is set, so {TUTOR.name}'s answers are scripted. Add a key to talk to the real tutor.</p>
       )}

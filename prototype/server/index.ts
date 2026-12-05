@@ -56,6 +56,7 @@ app.get("/api/health", async (_req, res) => {
     avatarPhoto: await getAvatarPhoto(),
     avatarVoice: AVATAR_ENABLED && VOICE_ENABLED ? { sampleRate: VOICE_SAMPLE_RATE } : null,
     voice: TTS_READY ? { sampleRate: VOICE_SAMPLE_RATE } : null,
+    avatarProblem: avatarSetupProblem(),
   };
   res.json(info);
 });

@@ -21,6 +21,8 @@ const SENTENCE = /[^.!?]*[.!?]+["')\]]*\s+/g;
 const SOUND_LEVEL = 0.012; // RMS above this means Clara's audio is playing
 const TICK_MS = 150;
 
+const VIDEO_START_TIMEOUT_MS = 25_000;
+
 export class LiveAvatar implements Speaker, Listener {
   onSpeakingChange: (speaking: boolean) => void = () => {};
   onInterim: (text: string) => void = () => {};
@@ -60,6 +62,8 @@ export class LiveAvatar implements Speaker, Listener {
   private analyser: AnalyserNode | null = null;
   private samples: Float32Array<ArrayBuffer> | null = null;
   private ticker: number | undefined;
+  private videoStarted = false;
+  private watchdog: number | undefined;
 
   // Passthrough mode: sentences waiting to be voiced, and the audio going to Anam.
   private readonly passthroughRate: number | null;
@@ -93,7 +97,7 @@ export class LiveAvatar implements Speaker, Listener {
       if (this.endWhenReady) { this.endWhenReady = false; this.endStream(); }
       if (!this.listening || this.paused) client.muteInputAudio();
     });
-    client.addListener(AnamEvent.VIDEO_PLAY_STARTED, () => this.onVideo());
+    client.addListener(AnamEvent.VIDEO_PLAY_STARTED, () => { this.videoStarted = true; window.clearTimeout(this.watchdog); this.onVideo(); });
     client.addListener(AnamEvent.AUDIO_STREAM_STARTED, (audio) => this.watchAudio(audio));
     client.addListener(AnamEvent.MIC_PERMISSION_DENIED, () =>
       this.onBlocked("Microphone access was blocked. Allow the mic in your browser's address bar, then call again."),
@@ -133,6 +137,13 @@ export class LiveAvatar implements Speaker, Listener {
     });
 
     this.ticker = window.setInterval(() => this.tick(), TICK_MS);
+    // If the video never starts and nothing reports an error, don't leave a silent photo forever.
+    this.watchdog = window.setTimeout(() => {
+      if (this.videoStarted || this.stopped) return;
+      this.stopped = true;
+      this.cleanup();
+      this.onLost(`The live video didn't start within ${VIDEO_START_TIMEOUT_MS / 1000} seconds. A VPN, firewall, or school or work network can block it.`);
+    }, VIDEO_START_TIMEOUT_MS);
     await client.streamToVideoElement(this.videoElementId);
   }
 
@@ -343,6 +354,7 @@ export class LiveAvatar implements Speaker, Listener {
   }
 
   private cleanup() {
+    window.clearTimeout(this.watchdog);
     window.clearInterval(this.ticker);
     void this.audioCtx?.close().catch(() => {});
     this.audioCtx = null;

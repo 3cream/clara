@@ -56,6 +56,8 @@ export interface HealthInfo {
   avatarPhoto: string | null;
   /** Set when Clara's voice comes from ElevenLabs and Anam only draws her face. */
   avatarVoice: { sampleRate: number } | null;
+  /** Why the live face is off, e.g. a key missing from .env. Null when it's set up. */
+  avatarProblem: string | null;
   /** Set when the server can speak in Clara's ElevenLabs voice, used if the live face isn't on. */
   voice: { sampleRate: number } | null;
 }
