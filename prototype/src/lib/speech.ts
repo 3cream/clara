@@ -112,6 +112,8 @@ export class Voice implements Speaker {
   private pending = 0;
   private voice: SpeechSynthesisVoice | null = null;
   private generation = 0;
+  /** When the browser should finish everything queued so far, by the word-count estimate. */
+  private queueFreeAt = 0;
 
   constructor(private preferred: string[]) {
     if (!("speechSynthesis" in window)) return;
@@ -148,6 +150,7 @@ export class Voice implements Speaker {
   cancel() {
     this.generation++;
     this.buffer = "";
+    this.queueFreeAt = 0;
     if ("speechSynthesis" in window) speechSynthesis.cancel();
     if (this.pending) { this.pending = 0; this.onSpeakingChange(false); }
   }
@@ -178,7 +181,13 @@ export class Voice implements Speaker {
     u.pitch = 1.05;
     u.onend = finish;
     u.onerror = finish;
-    window.setTimeout(finish, estimateMs * 2 + 3000);
+    // Fallback timers count from when this sentence starts, not when it was queued. Otherwise a
+    // long reply's later sentences "finish" while Clara is still talking and the mic reopens.
+    let started = false;
+    u.onstart = () => { started = true; window.setTimeout(finish, estimateMs * 2 + 3000); };
+    const now = Date.now();
+    this.queueFreeAt = Math.max(now, this.queueFreeAt) + estimateMs;
+    window.setTimeout(() => { if (!started) finish(); }, (this.queueFreeAt - now) * 2 + 5000);
     speechSynthesis.speak(u);
   }
 }
