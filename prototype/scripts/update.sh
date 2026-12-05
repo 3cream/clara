@@ -30,8 +30,9 @@ main() {
   fi
 
   echo "→ Copying it in (your .env and student memory stay as they are)…"
+  rm -rf "$src/.env" "$src/data" "$src/node_modules"
   cp .env "$tmp/env-backup"
-  rsync -a --exclude .env --exclude data --exclude node_modules "$src/" ./
+  cp -R "$src/." ./
   cp "$tmp/env-backup" .env
 
   echo "→ Installing…"
