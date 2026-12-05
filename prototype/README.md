@@ -46,20 +46,11 @@ Download Clara's portrait from your Higgsfield account and save it as `public/cl
 
 The live face is a real-time video of Clara that moves her lips, blinks and reacts as she talks. It comes from [Anam](https://lab.anam.ai). Anam also gives her a natural voice and listens to your microphone. Claude still writes every word she says.
 
-1. Make a free account at [lab.anam.ai](https://lab.anam.ai).
-2. **Create Clara's avatar.** In the Anam Lab, make a new custom avatar and upload Clara's portrait (`public/clara.png`). Pick the newest model (Cara 4) so facial styles work. Copy the avatar ID.
-3. **Pick her voice.** Browse the voice library, choose a warm, young, female US English voice that suits her face, and copy the voice ID.
-4. **Make an API key** in the Lab's API keys page.
-5. Put the three values in `prototype/.env` (copy `.env.example` if you haven't). Type the key into the file yourself. Never paste it into a chat.
+Clara's custom face is already made in your Anam account, from her portrait, on Anam's realistic Cara 4 model. `.env.example` holds her avatar ID, her voice and her warm facial style.
 
-   ```
-   ANAM_API_KEY=your-key
-   ANAM_AVATAR_ID=clara-avatar-id
-   ANAM_VOICE_ID=clara-voice-id
-   ANAM_STYLE=warm
-   ```
-
-6. Restart `npm run dev`. The server prints `Live face on (Anam)`. Call Clara: her photo shows for a second or two, then the live video fades in.
+1. Copy `.env.example` to `.env` if you haven't.
+2. In the [Anam Lab](https://lab.anam.ai), make an API key and type it after `ANAM_API_KEY=` in `.env` yourself. Use the same Anam account Clara's face was made in. Never paste the key into a chat.
+3. Restart `npm run dev`. The server prints `Live face on (Anam)`. Call Clara: her photo shows for a second or two, then the live video fades in.
 
 If the live face can't connect, the call carries on with her photo and the browser voice, and the browser console says why. Live-face minutes come out of your Anam plan, so end calls when you're done testing.
 

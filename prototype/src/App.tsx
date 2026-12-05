@@ -3,7 +3,7 @@ import type { HealthInfo } from "../shared/events";
 import { CallScreen, type CallSummary } from "./components/CallScreen";
 import { PhoneIcon } from "./components/Icons";
 import { TutorFace } from "./components/TutorFace";
-import { TUTOR } from "./config";
+import { preferPhoto, TUTOR } from "./config";
 import { getHealth } from "./lib/api";
 import { startRingtone } from "./lib/ringtone";
 
@@ -34,7 +34,11 @@ export default function App() {
   const [serverDown, setServerDown] = useState(false);
   const [summary, setSummary] = useState<CallSummary | null>(null);
 
-  useEffect(() => { getHealth().then(setHealth).catch(() => setServerDown(true)); }, []);
+  useEffect(() => {
+    getHealth()
+      .then((h) => { if (h.avatarPhoto) preferPhoto(h.avatarPhoto); setHealth(h); })
+      .catch(() => setServerDown(true));
+  }, []);
   const accept = useCallback(() => setScreen("call"), []);
   const decline = useCallback(() => setScreen("home"), []);
 

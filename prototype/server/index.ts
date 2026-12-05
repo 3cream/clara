@@ -5,7 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { HealthInfo, TutorEvent } from "../shared/events.js";
 import { MODEL, runLiveTurn, type Session } from "./brain.js";
-import { AVATAR_ENABLED, avatarSetupProblem, createAvatarSession } from "./avatar.js";
+import { AVATAR_ENABLED, avatarSetupProblem, createAvatarSession, getAvatarPhoto } from "./avatar.js";
 import { runDemoTurn } from "./demo.js";
 import { TUTOR_NAME } from "./persona.js";
 
@@ -23,8 +23,14 @@ setInterval(() => {
 const app = express();
 app.use(express.json({ limit: "64kb" }));
 
-app.get("/api/health", (_req, res) => {
-  const info: HealthInfo = { mode: DEMO ? "demo" : "live", tutor: TUTOR_NAME, model: DEMO ? null : MODEL, avatar: AVATAR_ENABLED };
+app.get("/api/health", async (_req, res) => {
+  const info: HealthInfo = {
+    mode: DEMO ? "demo" : "live",
+    tutor: TUTOR_NAME,
+    model: DEMO ? null : MODEL,
+    avatar: AVATAR_ENABLED,
+    avatarPhoto: await getAvatarPhoto(),
+  };
   res.json(info);
 });
 

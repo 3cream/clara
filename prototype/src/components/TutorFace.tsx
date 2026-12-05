@@ -20,15 +20,15 @@ export interface LiveFace {
 // Two modes. Photo mode: the still portrait with lightweight motion.
 // Live mode: Anam's lip-synced video of Clara, shown over the photo once it plays.
 export function TutorFace({ state, size = "large", live }: { state: FaceState; size?: "large" | "ring"; live?: LiveFace }) {
-  const [photoIndex, setPhotoIndex] = useState(0);
-  const photo = TUTOR.photos[photoIndex];
+  const [failed, setFailed] = useState<string[]>([]);
+  const photo = TUTOR.photos.find((p) => !failed.includes(p));
 
   const portrait = photo ? (
     <img
       className="face-photo"
       src={photo}
       alt={`${TUTOR.name}, your AI tutor`}
-      onError={() => setPhotoIndex((i) => i + 1)}
+      onError={() => setFailed((f) => [...f, photo])}
       draggable={false}
     />
   ) : (

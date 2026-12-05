@@ -23,6 +23,29 @@ export function avatarSetupProblem(): string | null {
   return `Live face is off. Missing in .env: ${missing.join(", ")}`;
 }
 
+// The avatar's still picture, shown before the live video starts so the face doesn't change.
+let photoCache: { url: string | null; at: number } | null = null;
+export async function getAvatarPhoto(): Promise<string | null> {
+  if (!AVATAR_ENABLED) return null;
+  if (photoCache && Date.now() - photoCache.at < 10 * 60_000) return photoCache.url;
+  let url: string | null = null;
+  try {
+    const r = await fetch(`${API_BASE}/v1/avatars/${encodeURIComponent(AVATAR_ID)}`, {
+      headers: { Authorization: `Bearer ${KEY}` },
+      signal: AbortSignal.timeout(5_000),
+    });
+    if (r.ok) {
+      const a = (await r.json()) as { portraitImageUrl?: string; imageUrl?: string };
+      const u = a.portraitImageUrl ?? a.imageUrl;
+      url = typeof u === "string" && u.startsWith("https://") ? u : null;
+    }
+  } catch {
+    // No picture: the app falls back to the photo in src/config.ts.
+  }
+  photoCache = { url, at: Date.now() };
+  return url;
+}
+
 export async function createAvatarSession(): Promise<string> {
   if (!AVATAR_ENABLED) throw new Error(avatarSetupProblem() ?? "Live face is off");
   const personaConfig: Record<string, unknown> = {

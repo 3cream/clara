@@ -52,4 +52,6 @@ export interface HealthInfo {
   model: string | null;
   /** True when the server can start Clara's live Anam face. */
   avatar: boolean;
+  /** Still picture of the live avatar, so the face matches before the video starts. */
+  avatarPhoto: string | null;
 }
