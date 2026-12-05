@@ -60,7 +60,7 @@ Clara's custom face and voice are already made. Her face is "Clara 2" in your An
    It saves your ElevenLabs key in your Anam account, adds her voice to Anam (her original voice, not a clone), and writes `ANAM_VOICE_ID` and `CLARA_VOICE=anam` into `.env`. To undo it, delete the `CLARA_VOICE=anam` line.
 5. Run `npm run dev` again. The server prints `Live face on (Anam), speaking and listening with her voice`. Call Clara: her photo shows for a second or two, then the live video fades in.
 
-How it works: Claude writes each sentence, and Anam speaks it in her voice and moves her face, using Anam's newest face model (`cara-4-latest`). While you talk, she listens like a person on a video call: eye contact, small nods and smiles. Change how she looks while talking and listening with `ANAM_SPEAKING_STYLE`, `ANAM_LISTENING_STYLE` and `ANAM_EXPRESSIVITY` in `.env`.
+How it works: Claude writes each sentence, and Anam speaks it in her voice and moves her face, using Anam's stable face model (`cara-4`). Her video is shown at about its real size on a soft blurred background, not stretched to fill the screen, so it stays sharp. If you want to direct her expressions, try `ANAM_SPEAKING_STYLE`, `ANAM_LISTENING_STYLE` or `ANAM_EXPRESSIVITY` in `.env`, one at a time: they are off by default because they can make the face less steady.
 
 Before you run `npm run link-voice`, the server makes her ElevenLabs speech itself and Anam only lip-syncs it. That works too, but Chrome hears you instead of Anam, so she doesn't stop when you talk unless you turn on headphones mode.
 

@@ -71,6 +71,7 @@ export class LiveAvatar implements Speaker, Listener {
   private ttsQueue: string[] = [];
   private ttsBusy = false;
   private ttsAbort: AbortController | null = null;
+  private ahead: { text: string; res: Promise<Response> } | null = null;
   private endRequested = false;
 
   constructor(private videoElementId: string, opts: LiveAvatarOptions = {}) {
@@ -186,6 +187,8 @@ export class LiveAvatar implements Speaker, Listener {
     this.ttsQueue = [];
     this.endRequested = false;
     this.ttsAbort?.abort();
+    this.ttsAbort = null;
+    this.ahead = null;
     if (this.audio && this.audio.getSequenceNumber() > 0) this.audio.endSequence();
     this.endWhenReady = false;
     this.stream = null;
@@ -196,7 +199,7 @@ export class LiveAvatar implements Speaker, Listener {
 
   /** Text that was never spoken because the face never connected. */
   takeUnspoken(): string {
-    const text = this.waiting.join("") + this.ttsQueue.join("") + this.buf;
+    const text = this.waiting.join("") + (this.ahead?.text ?? "") + this.ttsQueue.join("") + this.buf;
     this.waiting = [];
     this.ttsQueue = [];
     this.buf = "";
@@ -256,41 +259,60 @@ export class LiveAvatar implements Speaker, Listener {
   }
 
   // Passthrough: voice each queued sentence on the server and stream the audio to Anam, in order.
+  // The next sentence is voiced while the current one streams, so Anam gets one unbroken
+  // stream of speech. Gaps between sentences make her lips stall and drift from the sound.
   private async pumpVoice() {
     if (this.ttsBusy || !this.ready || !this.audio) return;
     this.ttsBusy = true;
+    const ctrl = new AbortController();
+    this.ttsAbort = ctrl;
     try {
-      while (this.ttsQueue.length && !this.stopped) {
-        const text = this.ttsQueue.shift()!;
-        const ctrl = new AbortController();
-        this.ttsAbort = ctrl;
+      while ((this.ahead || this.ttsQueue.length) && !this.stopped && !ctrl.signal.aborted) {
+        const item = this.ahead ?? this.voiceNext(ctrl.signal)!;
+        this.ahead = null;
         try {
-          await this.streamSentence(text, ctrl.signal);
+          await this.streamSentence(item.res, ctrl.signal);
         } catch (err) {
-          if (ctrl.signal.aborted) continue; // interrupted: cancel() already cleared the queue
+          if (ctrl.signal.aborted) break; // interrupted: cancel() already cleared the queue
           this.onLost(`Clara's voice failed: ${err instanceof Error ? err.message : String(err)}`);
           return;
         }
       }
     } finally {
       this.ttsBusy = false;
-      this.ttsAbort = null;
+      if (this.ttsAbort === ctrl) this.ttsAbort = null;
+      this.ahead = null;
+    }
+    if (ctrl.signal.aborted) {
+      // Interrupted. If the next reply already started arriving, voice it now.
+      if (this.ttsQueue.length && !this.stopped) void this.pumpVoice();
+      return;
     }
     if (this.endRequested) this.finishVoice();
   }
 
-  private async streamSentence(text: string, signal: AbortSignal) {
-    const r = await fetch("/api/tts", {
+  /** Starts voicing the next queued sentence on the server. */
+  private voiceNext(signal: AbortSignal): { text: string; res: Promise<Response> } | null {
+    const text = this.ttsQueue.shift();
+    if (text === undefined) return null;
+    const res = fetch("/api/tts", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ text }),
       signal,
     });
+    res.catch(() => {}); // handled where it's awaited
+    return { text, res };
+  }
+
+  private async streamSentence(res: Promise<Response>, signal: AbortSignal) {
+    const r = await res;
     if (!r.ok || !r.body) throw new Error(`server said ${r.status}`);
     const reader = r.body.getReader();
     let carry: Uint8Array | null = null; // 16-bit samples must not be split between chunks
     const CHUNK = 9600; // 200 ms at 24 kHz
     for (;;) {
+      if (!this.ahead && !signal.aborted) this.ahead = this.voiceNext(signal);
       const { value, done } = await reader.read();
       if (done || signal.aborted) break;
       let bytes: Uint8Array = value;

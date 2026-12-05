@@ -12,17 +12,15 @@ const API_BASE = process.env.ANAM_API_BASE ?? "https://api.anam.ai";
 const KEY = process.env.ANAM_API_KEY ?? "";
 const AVATAR_ID = process.env.ANAM_AVATAR_ID ?? "";
 const VOICE_ID = process.env.ANAM_VOICE_ID ?? "";
-// cara-4-latest is Anam's newest face model. Set ANAM_AVATAR_MODEL=cara-4 to pin the stable one.
-const AVATAR_MODEL = process.env.ANAM_AVATAR_MODEL ?? "cara-4-latest";
-// How her face behaves while she talks, and while she listens and pauses. Plain English.
-const SPEAKING_STYLE =
-  process.env.ANAM_SPEAKING_STYLE ??
-  "A warm, encouraging young tutor on a video call. Natural, lively facial expressions that follow what she says: smiles when she praises, looks thoughtful when she explains, raises her eyebrows when she asks a question.";
-const LISTENING_STYLE =
-  process.env.ANAM_LISTENING_STYLE ??
-  "Listens attentively to the student with friendly eye contact. Nods now and then, gives small encouraging smiles, blinks naturally, and looks interested, the way a real person listens on a video call.";
-// 0 is subtle, 1 is the strongest. Too high can look unstable.
-const EXPRESSIVITY = Number(process.env.ANAM_EXPRESSIVITY ?? 0.6);
+// cara-4 is Anam's stable face model. "cara-4-latest" is a test build that can change from one
+// call to the next, and gave blurry faces and lips that drifted from the voice.
+const AVATAR_MODEL = process.env.ANAM_AVATAR_MODEL || "cara-4";
+// Optional: how her face behaves while she talks, and while she listens. Plain English.
+// Off by default, because extra direction can make the face less steady.
+const SPEAKING_STYLE = process.env.ANAM_SPEAKING_STYLE ?? "";
+const LISTENING_STYLE = process.env.ANAM_LISTENING_STYLE ?? "";
+// Optional: 0 is subtle, 1 is the strongest. High values can look unstable.
+const EXPRESSIVITY = process.env.ANAM_EXPRESSIVITY ? Number(process.env.ANAM_EXPRESSIVITY) : NaN;
 const MAX_SESSION_SECONDS = Number(process.env.ANAM_MAX_SESSION_SECONDS ?? 1800);
 
 // With Clara's ElevenLabs voice on, Anam only draws her face, so it needs no Anam voice.

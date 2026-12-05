@@ -1,5 +1,8 @@
-import { useState } from "react";
+import { useState, type CSSProperties, type SyntheticEvent } from "react";
 import { TUTOR } from "../config";
+
+/** How much larger than its real size the live video may be shown. */
+const MAX_VIDEO_SCALE = 1.3;
 
 export type FaceState = "idle" | "listening" | "thinking" | "speaking";
 
@@ -21,6 +24,13 @@ export interface LiveFace {
 // Live mode: Anam's lip-synced video of Clara, shown over the photo once it plays.
 export function TutorFace({ state, size = "large", live }: { state: FaceState; size?: "large" | "ring"; live?: LiveFace }) {
   const [failed, setFailed] = useState<string[]>([]);
+  // The live video's real size. It's shown at most a little larger than that, never stretched
+  // across the screen, because enlarging a video stream is what makes it look blurry.
+  const [dims, setDims] = useState<{ w: number; h: number } | null>(null);
+  const measure = (e: SyntheticEvent<HTMLVideoElement>) => {
+    const { videoWidth: w, videoHeight: h } = e.currentTarget;
+    if (w > 0 && h > 0) setDims((d) => (d && d.w === w && d.h === h ? d : { w, h }));
+  };
   const photo = TUTOR.photos.find((p) => !failed.includes(p));
 
   const portrait = photo ? (
@@ -47,7 +57,10 @@ export function TutorFace({ state, size = "large", live }: { state: FaceState; s
         {live && (
           <video
             id={live.videoId}
-            className={`face-video ${live.playing ? "playing" : ""}`}
+            className={`face-video ${live.playing ? "playing" : ""} ${dims ? "sized" : ""}`}
+            style={dims ? ({ "--vw": `${Math.round(dims.w * MAX_VIDEO_SCALE)}px`, "--ar": `${dims.w / dims.h}` } as CSSProperties) : undefined}
+            onLoadedMetadata={measure}
+            onResize={measure}
             autoPlay
             playsInline
             aria-label={`${TUTOR.name}, your AI tutor, live`}
