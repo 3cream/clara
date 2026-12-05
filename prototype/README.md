@@ -64,7 +64,7 @@ How it works: Claude writes each sentence, and Anam speaks it in her voice and m
 
 Before you run `npm run link-voice`, the server makes her ElevenLabs speech itself and Anam only lip-syncs it. That works too, but Chrome hears you instead of Anam, so she doesn't stop when you talk unless you turn on headphones mode.
 
-If the live face can't connect, the call carries on with her photo and the browser voice. A yellow note at the top of the call and a line in the terminal say why, for example a wrong key. Live-face minutes come out of your Anam plan, and every word she says comes out of your ElevenLabs characters (the Starter plan's 40,000 a month is about 40 minutes of her talking), so end calls when you're done testing.
+If the live face can't connect, the call carries on with her photo and her own ElevenLabs voice (the browser's robotic voice only if ElevenLabs isn't set up either). A yellow note at the top of the call and a line in the terminal say why, for example a wrong key. Live-face minutes come out of your Anam plan, and every word she says comes out of your ElevenLabs characters (the Starter plan's 40,000 a month is about 40 minutes of her talking), so end calls when you're done testing.
 
 ## Clara sees you
 

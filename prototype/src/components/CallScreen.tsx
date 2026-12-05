@@ -3,7 +3,7 @@ import type { BoardAction, ShowPopup } from "../../shared/events";
 import { TUTOR } from "../config";
 import { getAvatarToken, newSession, reportLiveFaceProblem, streamTurn } from "../lib/api";
 import { LiveAvatar } from "../lib/avatar";
-import { Ears, Voice, type Listener, type Speaker } from "../lib/speech";
+import { ClaraVoice, Ears, Voice, type Listener, type Speaker } from "../lib/speech";
 import { CamIcon, CaptionsIcon, HandIcon, HeadphonesIcon, MicIcon, PhoneIcon, SpeakerIcon } from "./Icons";
 import { InfoBox, type InfoItem } from "./InfoBox";
 import { Popup } from "./Popup";
@@ -17,8 +17,10 @@ const VIDEO_ID = "clara-live-video";
 
 type LiveState = "off" | "connecting" | "playing";
 
-export function CallScreen({ demo, avatar, avatarVoice, studentId, onEnd }: {
+export function CallScreen({ demo, avatar, avatarVoice, voiceRate, studentId, onEnd }: {
   demo: boolean;
+  /** Set when the server can speak in Clara's ElevenLabs voice, for when the live face is off. */
+  voiceRate: number | null;
   /** Who's calling, so Clara remembers them. Null for a new student. */
   studentId: string | null;
   avatar: boolean;
@@ -210,7 +212,8 @@ export function CallScreen({ demo, avatar, avatarVoice, studentId, onEnd }: {
 
     const startBrowserSpeech = (carryOver = "") => {
       const old = ears.current;
-      const v = new Voice(TUTOR.preferredVoices);
+      // Her real voice when the server can make it. The browser's robotic voice is the last resort.
+      const v = voiceRate ? new ClaraVoice(voiceRate, TUTOR.preferredVoices) : new Voice(TUTOR.preferredVoices);
       const e = old instanceof Ears ? old : new Ears(); // keep listening if browser ears are already on
       wire(v, e);
       if (e !== old) checkEars(e);

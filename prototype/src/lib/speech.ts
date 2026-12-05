@@ -191,3 +191,141 @@ export class Voice implements Speaker {
     speechSynthesis.speak(u);
   }
 }
+
+/**
+ * Clara's real ElevenLabs voice, played straight in the browser. Used when the live face is off
+ * or couldn't connect, so she still sounds like herself. Falls back to browser speech if the
+ * server can't make her voice.
+ */
+export class ClaraVoice implements Speaker {
+  enabled = true;
+  onSpeakingChange: (speaking: boolean) => void = () => {};
+  private buffer = "";
+  private queue: { text: string; audio: Promise<AudioBuffer | null> }[] = [];
+  private playing = false;
+  private source: AudioBufferSourceNode | null = null;
+  private fetches = new Set<AbortController>();
+  private generation = 0;
+  private ctx: AudioContext;
+  private backup: Voice;
+  private broken = false;
+  private active = false;
+
+  constructor(private sampleRate: number, preferredBackup: string[]) {
+    this.ctx = new AudioContext();
+    this.backup = new Voice(preferredBackup);
+    this.backup.onSpeakingChange = () => this.update();
+  }
+
+  get speaking() { return this.playing || this.queue.length > 0 || this.backup.speaking; }
+
+  push(delta: string) {
+    this.buffer += delta;
+    for (;;) {
+      const m = this.buffer.match(/^([\s\S]*?[.!?])(\s+)/) ?? (this.buffer.length > 180 ? this.buffer.match(/^([\s\S]{60,}?[,;:])(\s+)/) : null);
+      if (!m) break;
+      this.say(m[1]);
+      this.buffer = this.buffer.slice(m[0].length);
+    }
+  }
+
+  flush() {
+    const rest = this.buffer.trim();
+    this.buffer = "";
+    if (rest) this.say(rest);
+  }
+
+  cancel() {
+    this.generation++;
+    this.buffer = "";
+    this.queue = [];
+    for (const f of this.fetches) f.abort();
+    this.fetches.clear();
+    try { this.source?.stop(); } catch { /* already stopped */ }
+    this.source = null;
+    this.playing = false;
+    this.backup.cancel();
+    this.update();
+  }
+
+  stop() { this.cancel(); void this.ctx.close().catch(() => {}); }
+
+  private say(raw: string) {
+    const text = raw.replace(/[*_#`~|\\$]/g, "").replace(/\s+/g, " ").trim();
+    if (!text) return;
+    if (this.broken) { this.backup.enabled = this.enabled; this.backup.push(text + " "); this.backup.flush(); return; }
+    // Start making the audio right away, so the next sentence is ready when this one ends.
+    this.queue.push({ text, audio: this.fetchAudio(text) });
+    this.update();
+    void this.playNext();
+  }
+
+  private async fetchAudio(text: string): Promise<AudioBuffer | null> {
+    const ctrl = new AbortController();
+    this.fetches.add(ctrl);
+    try {
+      const r = await fetch("/api/tts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text }),
+        signal: ctrl.signal,
+      });
+      if (!r.ok) throw new Error(`voice ${r.status}`);
+      const bytes = new Uint8Array(await r.arrayBuffer());
+      const samples = Math.floor(bytes.length / 2);
+      if (!samples) return null;
+      const view = new DataView(bytes.buffer, bytes.byteOffset, samples * 2);
+      const buf = this.ctx.createBuffer(1, samples, this.sampleRate);
+      const ch = buf.getChannelData(0);
+      for (let i = 0; i < samples; i++) ch[i] = view.getInt16(i * 2, true) / 32768;
+      return buf;
+    } catch (err) {
+      if (!ctrl.signal.aborted) {
+        console.warn("[Clara's voice unavailable, using the browser voice]", err);
+        this.broken = true;
+      }
+      return null;
+    } finally {
+      this.fetches.delete(ctrl);
+    }
+  }
+
+  private async playNext() {
+    if (this.playing) return;
+    const item = this.queue[0];
+    if (!item) { this.update(); return; }
+    this.playing = true;
+    const gen = this.generation;
+    const audio = await item.audio;
+    if (gen !== this.generation) return;
+    this.queue.shift();
+    if (!audio) {
+      // Her voice failed: say this sentence with the browser voice instead.
+      this.playing = false;
+      this.backup.enabled = this.enabled;
+      this.backup.push(item.text + " ");
+      this.backup.flush();
+      void this.playNext();
+      return;
+    }
+    if (this.ctx.state === "suspended") await this.ctx.resume().catch(() => {});
+    const src = this.ctx.createBufferSource();
+    src.buffer = audio;
+    const gain = this.ctx.createGain();
+    gain.gain.value = this.enabled ? 1 : 0; // muted: stay silent but keep her timing
+    src.connect(gain).connect(this.ctx.destination);
+    this.source = src;
+    src.onended = () => {
+      if (gen !== this.generation) return;
+      this.source = null;
+      this.playing = false;
+      void this.playNext();
+    };
+    src.start();
+  }
+
+  private update() {
+    const now = this.speaking;
+    if (now !== this.active) { this.active = now; this.onSpeakingChange(now); }
+  }
+}

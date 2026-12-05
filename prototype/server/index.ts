@@ -7,7 +7,7 @@ import type { HealthInfo, TutorEvent } from "../shared/events.js";
 import { MODEL, runLiveTurn, summarizeCall, type Session, type Snapshot } from "./brain.js";
 import { AVATAR_ENABLED, avatarSetupProblem, createAvatarSession, getAvatarPhoto } from "./avatar.js";
 import { runDemoTurn } from "./demo.js";
-import { ANAM_SPEAKS, synthesize, VOICE_ENABLED, VOICE_SAMPLE_RATE, voiceSetupProblem } from "./voice.js";
+import { ANAM_SPEAKS, synthesize, TTS_READY, VOICE_ENABLED, VOICE_SAMPLE_RATE, voiceSetupProblem } from "./voice.js";
 import { TUTOR_NAME } from "./persona.js";
 import { addCall, briefing, deleteNote, deleteStudent, getStudent, listStudents } from "./students.js";
 
@@ -55,6 +55,7 @@ app.get("/api/health", async (_req, res) => {
     avatar: AVATAR_ENABLED,
     avatarPhoto: await getAvatarPhoto(),
     avatarVoice: AVATAR_ENABLED && VOICE_ENABLED ? { sampleRate: VOICE_SAMPLE_RATE } : null,
+    voice: TTS_READY ? { sampleRate: VOICE_SAMPLE_RATE } : null,
   };
   res.json(info);
 });
@@ -120,7 +121,7 @@ app.post("/api/live-face-problem", (req, res) => {
 // One sentence of Clara's ElevenLabs voice, as raw PCM for Anam to lip-sync.
 app.post("/api/tts", async (req, res) => {
   const text = req.body?.text;
-  if (!VOICE_ENABLED) return void res.status(503).json({ error: "Voice not set up" });
+  if (!TTS_READY) return void res.status(503).json({ error: "Voice not set up" });
   if (typeof text !== "string" || !text.trim() || text.length > 1000) {
     return void res.status(400).json({ error: "Text must be 1 to 1000 characters." });
   }

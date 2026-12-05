@@ -15,6 +15,9 @@ export const VOICE_SAMPLE_RATE = 24_000; // 16-bit mono PCM, what Anam's audio i
 // hear the student and stop Clara when they talk. Then this server-side voice is not used.
 export const ANAM_SPEAKS = (process.env.CLARA_VOICE ?? "").toLowerCase() === "anam";
 export const VOICE_ENABLED = Boolean(KEY && VOICE_ID) && !ANAM_SPEAKS;
+// Her ElevenLabs voice can be made here at all. Also used when the live face can't connect,
+// so Clara still sounds like herself instead of the browser's robotic voice.
+export const TTS_READY = Boolean(KEY && VOICE_ID);
 
 export function voiceSetupProblem(): string | null {
   if (VOICE_ENABLED || ANAM_SPEAKS) return null;

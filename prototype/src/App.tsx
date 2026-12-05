@@ -105,7 +105,7 @@ export default function App() {
 
   if (parent) return <ParentPage onBack={() => { window.location.hash = ""; setParent(false); refreshStudents(); }} />;
   if (screen === "ringing") return <Ringing name={callerName} onAccept={accept} onDecline={decline} />;
-  if (screen === "call") return <CallScreen demo={health?.mode === "demo"} avatar={health?.avatar ?? false} avatarVoice={health?.avatarVoice ?? null} studentId={selected} onEnd={endCall} />;
+  if (screen === "call") return <CallScreen demo={health?.mode === "demo"} avatar={health?.avatar ?? false} avatarVoice={health?.avatarVoice ?? null} voiceRate={health?.voice?.sampleRate ?? null} studentId={selected} onEnd={endCall} />;
 
   if (screen === "ended" && summary) {
     return (
