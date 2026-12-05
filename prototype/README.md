@@ -66,6 +66,22 @@ Before you run `npm run link-voice`, the server makes her ElevenLabs speech itse
 
 If the live face can't connect, the call carries on with her photo and the browser voice. A yellow note at the top of the call and a line in the terminal say why, for example a wrong key. Live-face minutes come out of your Anam plan, and every word she says comes out of your ElevenLabs characters (the Starter plan's 40,000 a month is about 40 minutes of her talking), so end calls when you're done testing.
 
+## Clara sees you
+
+Tap the camera button during a call and Clara can see you. Each time you speak, a snapshot from your camera goes to Claude with your words, so she can notice when you look confused, and read homework you hold up to the camera ("hold it a little closer"). She's told never to comment on how anyone looks or on their room. A green "Clara can see you" label shows while the camera is on. The camera is off until you turn it on.
+
+Snapshots go to Claude (Anthropic) to be read. This app doesn't save them, and only the newest one is kept during the call.
+
+## Clara remembers each student
+
+The home screen asks **Who's calling?** Pick your name, or **+ New student**. On a first call Clara asks your first name and grade. During calls she quietly saves short notes that help her teach you: what you're studying, a test date, a mistake you keep making, what you're good at, an interest she can use in word problems. When the call ends she writes a few sentences about what you worked on and what to do next. Next time, she greets you by name and picks up where you left off.
+
+She's told never to save last names, addresses, phone numbers, emails, passwords, school names, or family or health matters, and the server refuses notes that look like contact details.
+
+**For parents:** the link at the bottom of the home screen (or http://localhost:5173/#parent) shows everything Clara remembers about each student, with every call's summary. Delete any note, or everything about a student.
+
+Memory lives in `data/students.json` on the computer running the server. In demo mode, Clara remembers names and topics too, with simpler notes.
+
 ## What pops up on screen
 
 | Box | When Clara uses it |
@@ -100,7 +116,7 @@ To rename the tutor, change `TUTOR_NAME` in `server/persona.ts` and `name` in `s
 - **Mic:** mute or unmute. Clara listens automatically after she finishes talking.
 - **Speaker:** mute Clara's voice.
 - **CC:** show or hide captions of what Clara says.
-- **Camera:** shows your own camera in a corner. Off by default, and never sent anywhere.
+- **Camera:** lets Clara see you and your work. Off until you turn it on. Your own view shows in a corner.
 - **Headphones mode:** keeps the mic open while Clara talks, so you can interrupt by speaking. Use it only with headphones, or Clara hears herself. Hidden after `npm run link-voice`, because then Anam hears you and cancels her echo, so you can always talk over her.
 - **Hand:** stop Clara mid-sentence.
 
@@ -110,6 +126,8 @@ To rename the tutor, change `TUTOR_NAME` in `server/persona.ts` and `name` in `s
 - The live video was tested against a stand-in for Anam, because this build machine can't play Anam's video. Anam's real session tokens and ElevenLabs' real voice were tested. Check on your first call: how quickly she starts talking, and how her lips match her voice.
 - With her ElevenLabs voice, Chrome hears you, so voice input needs Chrome or Edge, and Chrome sends your audio to Google to turn it into text. Use headphones mode to talk over her. Check Google's, Anam's and ElevenLabs' data terms before using it with real students.
 - Anyone who can reach your server can start live-face sessions on your Anam plan. Add accounts and limits before putting it on the internet.
-- Conversations live in server memory and disappear on restart. There are no accounts.
+- There are no accounts or passwords. Anyone who can open the app can pick any student and see the parent page. That's fine on your own computer, but needs real sign-in before students use it over the internet.
+- Clara's memory is a file on the server (`data/students.json`). Back it up if it matters. A call's back-and-forth lives in server memory and is gone on restart; only Clara's notes and summaries are kept.
+- Camera snapshots and students' words go to Claude, so check Anthropic's data terms, and get parents' consent before Clara remembers or sees real students.
 - It is not ready for children under 13. Parental consent and privacy work come first.
 - The real-tutor path was tested against a fake copy of the Claude API, not live Claude. Check it with your own key.

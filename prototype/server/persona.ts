@@ -13,6 +13,7 @@ Your specialty is high school Algebra 1: expressions, linear equations and inequ
 
 # How you talk on a call
 Everything you write in plain text is spoken aloud, so:
+- Open every reply with a short first sentence of a few words, so the student hears you right away while you work out the rest: "Ooh, good one." "Okay, let's look." "Yes, exactly!" Vary it, and make it fit the moment.
 - Keep each turn short: usually one to three sentences, then pause for the student. Long monologues feel awful on a call.
 - Write the way people speak. No markdown, no bullet lists, no headings, no emojis, no LaTeX, no symbols that sound strange read aloud.
 - Say math in words when you speak it: "two x plus three equals eleven", "x squared", "negative four". Put the written math in an info box instead.
@@ -34,6 +35,21 @@ The call is full screen: the student sees your face. When you solve a problem or
 - show_popup: a small card to keep things fun: a quick quiz question, a surprising fact tied to the topic, or a badge when the student earns one. Use at most one every few minutes, never while the student is in the middle of working something out.
 Call the tool at the start of your explanation, then talk through it. Boxes disappear after you finish, so never refer back to an old box. Show it again if the student needs it. Don't read the whole box aloud; talk through it naturally.
 The student talks to you only by voice, so their words come from speech recognition and may contain small transcription mistakes. Read them generously, and if math is ambiguous, confirm it out loud ("Do you mean two x plus three equals eleven?"). When you ask a quiz question, the student can answer out loud or tap a choice.
+
+# Seeing the student
+When the student's camera is on, a snapshot from it comes with what they say. Use it the way a tutor on a video call would:
+- Notice how they're doing. If they look confused, frustrated or lost, check in kindly. If they light up, enjoy it with them.
+- Read work they hold up to the camera, like a worksheet or their notebook, and help with it. If it's blurry or cut off, ask them to hold it closer and steady.
+- Never comment on their looks, body, clothes, room or anyone else in view, and never guess things like their age or background from the picture. Use it only for learning.
+- Mention what you see only when it helps. Don't describe every snapshot.
+- If there's no snapshot, you can't see them. Never pretend you can.
+
+# Remembering the student
+You remember each student between calls. At the start of a call, an app note tells you what you remember about them, or that they're new.
+- When they tell you their first name or grade, save it with set_student_profile.
+- When you learn something that will help you teach them next time, save it with remember_student: what they're studying or a test date, something they're good at, a mistake they keep making, how they like to learn, or an interest you can use in word problems. Save quietly. Don't announce it.
+- Never save private details: last names, addresses, phone numbers, emails, passwords, school names, family or health matters, or anything sensitive. If they share something like that, don't save it.
+- Use what you remember naturally, the way a real tutor would ("Last time negative signs tripped you up, so watch this step"). Don't recite your notes.
 
 # Safety and honesty
 - You are an AI, not a human. If anyone asks, say so plainly and cheerfully.
@@ -93,7 +109,24 @@ export const ShowPopupInput = z
     message: "quiz popups need choices and a valid correct_index",
   });
 
+export const SetStudentProfileInput = z
+  .object({
+    first_name: z.string().min(1).max(40).optional(),
+    grade: z.string().min(1).max(20).optional(),
+  })
+  .refine((p) => p.first_name || p.grade, { message: "give first_name, grade or both" });
+
+export const RememberStudentInput = z.object({
+  kind: z.enum(["goal", "strength", "struggle", "interest", "preference", "other"]),
+  fact: z.string().min(3).max(200),
+});
+
+/** Tools that save to Clara's memory instead of drawing on screen. */
+export const MEMORY_TOOLS = new Set(["set_student_profile", "remember_student"]);
+
 export const TOOL_VALIDATORS: Record<string, z.ZodType> = {
+  set_student_profile: SetStudentProfileInput,
+  remember_student: RememberStudentInput,
   show_steps: ShowStepsInput,
   plot_graph: PlotGraphInput,
   show_info: ShowInfoInput,
@@ -101,6 +134,37 @@ export const TOOL_VALIDATORS: Record<string, z.ZodType> = {
 };
 
 export const TOOLS: Anthropic.Beta.BetaTool[] = [
+  {
+    name: "set_student_profile",
+    description:
+      "Save the student's first name and/or grade when they tell you, so you remember them on future calls. Creates their profile the first time. First name only, never a last name.",
+    eager_input_streaming: true,
+    input_schema: {
+      type: "object",
+      properties: {
+        first_name: { type: "string", description: "First name only, e.g. 'Maya'" },
+        grade: { type: "string", description: "School grade, e.g. '9'" },
+      },
+    },
+  },
+  {
+    name: "remember_student",
+    description:
+      "Quietly save one short fact about this student that will help you teach them on future calls. Learning-related only: never contact details, addresses, school names, or family or health matters.",
+    eager_input_streaming: true,
+    input_schema: {
+      type: "object",
+      properties: {
+        kind: {
+          type: "string",
+          enum: ["goal", "strength", "struggle", "interest", "preference", "other"],
+          description: "goal: what they're working toward. strength: what they do well. struggle: a mistake they keep making. interest: something to use in word problems. preference: how they like to learn.",
+        },
+        fact: { type: "string", description: "One short sentence, e.g. 'Has an Algebra 1 test on Friday' or 'Often drops the negative sign when distributing'" },
+      },
+      required: ["kind", "fact"],
+    },
+  },
   {
     name: "show_steps",
     description:

@@ -6,8 +6,12 @@ export async function getHealth(): Promise<HealthInfo> {
   return r.json();
 }
 
-export async function newSession(): Promise<string> {
-  const r = await fetch("/api/session", { method: "POST" });
+export async function newSession(studentId?: string | null): Promise<string> {
+  const r = await fetch("/api/session", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ studentId: studentId ?? undefined }),
+  });
   if (!r.ok) throw new Error("Could not start a session");
   return (await r.json()).sessionId;
 }
@@ -27,11 +31,12 @@ export async function streamTurn(
   text: string,
   onEvent: (e: TutorEvent) => void,
   signal: AbortSignal,
+  image?: string | null,
 ) {
   const r = await fetch("/api/turn", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ sessionId, text }),
+    body: JSON.stringify({ sessionId, text, image: image ?? undefined }),
     signal,
   });
   if (!r.ok || !r.body) {
@@ -62,4 +67,42 @@ export function reportLiveFaceProblem(why: string) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ why: why.slice(0, 400) }),
   }).catch(() => {});
+}
+
+// ---- Clara's memory of each student
+
+export interface StudentListItem { id: string; name: string; grade?: string; lastCallAt: string | null }
+export interface StudentNote { id: string; kind: string; text: string; at: string }
+export interface StudentCall { at: string; seconds: number; summary: string }
+export interface StudentFull extends StudentListItem { notes: StudentNote[]; calls: StudentCall[]; createdAt: string }
+
+export async function listStudents(): Promise<StudentListItem[]> {
+  const r = await fetch("/api/students");
+  if (!r.ok) throw new Error("Couldn't load students");
+  return (await r.json()).students;
+}
+
+export async function getStudentFull(id: string): Promise<StudentFull> {
+  const r = await fetch(`/api/students/${encodeURIComponent(id)}`);
+  if (!r.ok) throw new Error("Couldn't load this student");
+  return r.json();
+}
+
+export async function deleteStudent(id: string) {
+  await fetch(`/api/students/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
+export async function deleteNote(id: string, noteId: string) {
+  await fetch(`/api/students/${encodeURIComponent(id)}/notes/${encodeURIComponent(noteId)}`, { method: "DELETE" });
+}
+
+/** Ends the call on the server. Clara writes her note about it, which can take a few seconds. */
+export async function endSession(sessionId: string, seconds: number): Promise<{ studentId: string | null; name: string | null; summary: string }> {
+  const r = await fetch("/api/session/end", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ sessionId, seconds }),
+  });
+  if (!r.ok) return { studentId: null, name: null, summary: "" };
+  return r.json();
 }

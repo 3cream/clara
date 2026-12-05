@@ -2,6 +2,7 @@
 import type { BoardAction } from "../shared/events.js";
 import type { Emit, Session } from "./brain.js";
 import { TUTOR_NAME } from "./persona.js";
+import { addNote, createStudent, getStudent } from "./students.js";
 
 const wait = (ms: number, signal: AbortSignal) =>
   new Promise<void>((resolve, reject) => {
@@ -57,21 +58,42 @@ function solveLinear(text: string): BoardAction | null {
   return { tool: "show_steps", input: { title: "Solving a linear equation", problem: `${ax}${bPart} = ${fmt(c)}`, steps, answer: `x = ${fmt(x)}` } };
 }
 
+// "my name is Maya", "I'm Maya", or just "Maya" when Clara asked. Not "I'm stuck".
+const NOT_NAMES = new Set(["stuck", "confused", "lost", "good", "fine", "okay", "ok", "ready", "here", "working", "doing", "not", "so", "just", "trying", "a", "the", "yes", "no", "hi", "hey", "hello"]);
+function spokenName(text: string, askedForName: boolean): string | null {
+  const m = text.match(/\b(?:my name is|my name's|i'm|i am|it's|call me|this is)\s+([a-z][a-z'-]{1,20})\b/i);
+  const word = m?.[1] ?? (askedForName && /^[a-z][a-z'-]{1,20}[.!]?$/i.test(text.trim()) ? text.trim().replace(/[.!]$/, "") : null);
+  if (!word || NOT_NAMES.has(word.toLowerCase()) || NUMBER_WORDS[word.toLowerCase()] !== undefined) return null;
+  return word[0].toUpperCase() + word.slice(1).toLowerCase();
+}
+
 export async function runDemoTurn(session: Session, userText: string, emit: Emit, signal: AbortSignal) {
   const turn = session.messages.length;
   session.messages.push({ role: "user", content: userText });
   const t = userText.toLowerCase();
+  const student = session.studentId ? getStudent(session.studentId) : undefined;
+  const name = !student && !t.startsWith("[") ? spokenName(userText, turn <= 2) : null;
   try {
     if (t.startsWith("[call connected")) {
-      await say(`Hey there! I'm ${TUTOR_NAME}, your algebra tutor. What are you working on today?`, emit, signal);
+      if (student) {
+        const last = student.notes.at(-1);
+        await say(`Hey ${student.name}! Good to see you again.${last ? ` Last time you ${last.text.replace(/^Worked on/i, "worked on").replace(/ \(demo\)$/, "")}.` : ""} What are we working on today?`, emit, signal);
+      } else {
+        await say(`Hey there! I'm ${TUTOR_NAME}, your algebra tutor. What's your first name?`, emit, signal);
+      }
+    } else if (name) {
+      session.studentId = createStudent(name).id;
+      await say(`Nice to meet you, ${name}! I'll remember you next time. What are you working on today?`, emit, signal);
     } else if (t.startsWith("[quiz answer") || /^(it'?s |the answer is )?(3|three|b)\.?$/.test(t.trim())) {
       const right = t.includes("correct") ? !t.includes("incorrect") : /3|three|b/.test(t);
       await say(right ? "Yes! Nice work, that's exactly right." : "Close! It's three. Two times three plus one is seven.", emit, signal);
       if (right) emit({ type: "board", action: { tool: "show_popup", input: { kind: "badge", title: "Quick Thinker", body: "You nailed your first quiz question." } } });
     } else if (solveLinear(userText)) {
+      if (session.studentId) addNote(session.studentId, "other", "Worked on solving two-step equations (demo)");
       emit({ type: "board", action: solveLinear(userText)! });
       await say("Great one. Let me walk you through it. First, we get the x term by itself by undoing the adding or subtracting. Then we undo the multiplying by dividing. And last, we always check our answer by plugging it back in. Want to try one on your own?", emit, signal);
     } else if (/slope|graph|steep/.test(t)) {
+      if (session.studentId) addNote(session.studentId, "other", "Worked on what slope means (demo)");
       emit({ type: "board", action: { tool: "show_info", input: { title: "What is slope?", formula: "m = \\frac{\\text{rise}}{\\text{run}} = \\frac{y_2 - y_1}{x_2 - x_1}", points: ["Slope tells you how steep a line is.", "Positive slope goes up to the right. Negative slope goes down.", "A slope of 2 means up 2 for every 1 step right."] } } });
       await say("Slope is just how steep a line is. It's the rise over the run, how much you go up for every step to the right.", emit, signal);
       emit({ type: "board", action: { tool: "plot_graph", input: { title: "Two different slopes", functions: [{ expression: "2*x + 1", label: "slope 2" }, { expression: "-0.5*x + 3", label: "slope -1/2" }], x_min: -6, x_max: 6, points: [{ x: 0.8, y: 2.6, label: "they cross" }] } } });

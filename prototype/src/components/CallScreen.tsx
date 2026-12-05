@@ -9,7 +9,7 @@ import { InfoBox, type InfoItem } from "./InfoBox";
 import { Popup } from "./Popup";
 import { TutorFace, type FaceState } from "./TutorFace";
 
-export interface CallSummary { seconds: number; problems: number }
+export interface CallSummary { seconds: number; problems: number; sessionId: string | null }
 
 const fmtTime = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 const FADE_MS = 450;
@@ -17,8 +17,10 @@ const VIDEO_ID = "clara-live-video";
 
 type LiveState = "off" | "connecting" | "playing";
 
-export function CallScreen({ demo, avatar, avatarVoice, onEnd }: {
+export function CallScreen({ demo, avatar, avatarVoice, studentId, onEnd }: {
   demo: boolean;
+  /** Who's calling, so Clara remembers them. Null for a new student. */
+  studentId: string | null;
   avatar: boolean;
   /** Set when Clara's voice comes from ElevenLabs and Anam only draws her face. */
   avatarVoice: { sampleRate: number } | null;
@@ -62,10 +64,26 @@ export function CallScreen({ demo, avatar, avatarVoice, onEnd }: {
   const problems = useRef(0);
   const nextId = useRef(1);
   const selfView = useRef<HTMLVideoElement>(null);
+  const camOnRef = useRef(false);
+  // Whether the last thing the student said came with a snapshot, to tell Clara when the camera goes off.
+  const sawCamera = useRef(false);
   micOnRef.current = micOn;
   headphonesRef.current = headphones;
   voiceOnRef.current = voiceOn;
   infoRef.current = info;
+  camOnRef.current = camOn;
+
+  /** A still from the student's camera, for Claude to look at. Null when the camera is off. */
+  const snapshot = (): string | null => {
+    const v = selfView.current;
+    if (!camOnRef.current || !v || !v.videoWidth) return null;
+    const scale = Math.min(1, 1024 / v.videoWidth);
+    const c = document.createElement("canvas");
+    c.width = Math.round(v.videoWidth * scale);
+    c.height = Math.round(v.videoHeight * scale);
+    c.getContext("2d")?.drawImage(v, 0, 0, c.width, c.height);
+    return c.toDataURL("image/jpeg", 0.72);
+  };
 
   // When Anam hears the student it cancels Clara's echo, so the mic can stay open while she
   // talks, just like headphones mode. Browser recognition without headphones takes turns.
@@ -128,6 +146,13 @@ export function CallScreen({ demo, avatar, avatarVoice, onEnd }: {
     if (!fullDuplex()) ears.current?.pause();
     setFace("thinking");
     setCaption("");
+    // What the student says goes with a snapshot when their camera is on. App notes don't.
+    let image: string | null = null;
+    if (!text.startsWith("[")) {
+      image = snapshot();
+      if (!image && sawCamera.current) text = `[The student turned their camera off.] ${text}`;
+      sawCamera.current = Boolean(image);
+    }
     try {
       await streamTurn(session.current, text, (e) => {
         if (ctrl.signal.aborted) return;
@@ -141,7 +166,7 @@ export function CallScreen({ demo, avatar, avatarVoice, onEnd }: {
           setCaption(e.message);
           voice.current?.push(e.message + " ");
         }
-      }, ctrl.signal);
+      }, ctrl.signal, image);
     } catch {
       if (!ctrl.signal.aborted) setCaption("Connection problem. Check your internet and try again.");
     }
@@ -218,7 +243,7 @@ export function CallScreen({ demo, avatar, avatarVoice, onEnd }: {
       startBrowserSpeech();
     }
 
-    newSession()
+    newSession(studentId)
       .then((id) => {
         if (cancelled) return;
         session.current = id;
@@ -251,7 +276,7 @@ export function CallScreen({ demo, avatar, avatarVoice, onEnd }: {
     if (!camOn) return;
     let stream: MediaStream | null = null;
     navigator.mediaDevices
-      ?.getUserMedia({ video: { width: 320, height: 240 }, audio: false })
+      ?.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" }, audio: false })
       .then((s) => { stream = s; if (selfView.current) selfView.current.srcObject = s; })
       .catch(() => setCamOn(false));
     return () => stream?.getTracks().forEach((t) => t.stop());
@@ -278,7 +303,7 @@ export function CallScreen({ demo, avatar, avatarVoice, onEnd }: {
     interrupt(false);
     ears.current?.stop();
     if (voice.current !== ears.current) (voice.current as { stop?: () => void } | null)?.stop?.();
-    onEnd({ seconds, problems: problems.current });
+    onEnd({ seconds, problems: problems.current, sessionId: session.current });
   };
 
   const busy = face === "speaking" || face === "thinking";
@@ -295,6 +320,7 @@ export function CallScreen({ demo, avatar, avatarVoice, onEnd }: {
         </div>
         <div className="call-meta">
           {live === "connecting" && <span className="demo-pill" title={`Connecting ${TUTOR.name}'s live video`}>Connecting video…</span>}
+          {camOn && <span className="demo-pill see-pill" title={`${TUTOR.name} sees a snapshot from your camera each time you talk`}>{TUTOR.name} can see you</span>}
           {demo && <span className="demo-pill" title="No Claude key set, so Clara's replies are scripted">Demo mode</span>}
           <span className="timer">{fmtTime(seconds)}</span>
         </div>
@@ -330,6 +356,8 @@ export function CallScreen({ demo, avatar, avatarVoice, onEnd }: {
           <div className="you-pill muted-pill">You're muted. Tap the mic to talk.</div>
         ) : heard ? (
           <div className="you-pill"><span className="you-dot" /> {heard}</div>
+        ) : !camOn && seconds < 15 ? (
+          <div className="you-pill muted-pill">Tip: turn on your camera so {TUTOR.name} can see you and your work.</div>
         ) : null}
         {captionsOn && capText && (
           <p className="cap" aria-live="polite"><b>{TUTOR.name}</b> {capText}</p>
@@ -338,7 +366,7 @@ export function CallScreen({ demo, avatar, avatarVoice, onEnd }: {
           <button className={`ctl ${micOn ? "" : "off"}`} onClick={toggleMic} title={micOn ? "Mute mic" : "Unmute mic"}><MicIcon off={!micOn} /></button>
           <button className={`ctl ${voiceOn ? "" : "off"}`} onClick={toggleVoice} title={voiceOn ? `Mute ${TUTOR.name}` : `Unmute ${TUTOR.name}`}><SpeakerIcon off={!voiceOn} /></button>
           <button className={`ctl ${captionsOn ? "on" : ""}`} onClick={() => setCaptionsOn((c) => !c)} title={captionsOn ? "Hide captions" : "Show captions"}><CaptionsIcon /></button>
-          <button className={`ctl ${camOn ? "on" : ""}`} onClick={() => setCamOn((c) => !c)} title={camOn ? "Turn camera off" : "Turn camera on"}><CamIcon off={!camOn} /></button>
+          <button className={`ctl ${camOn ? "on" : ""}`} onClick={() => setCamOn((c) => !c)} title={camOn ? `Camera off: ${TUTOR.name} stops seeing you` : `Camera on: let ${TUTOR.name} see you and your work`}><CamIcon off={!camOn} /></button>
           {!(live !== "off" && avatarHears) && <button className={`ctl ${headphones ? "on" : ""}`} onClick={() => setHeadphones((h) => !h)}
             title={headphones ? `Headphones mode on: talk over ${TUTOR.name} to interrupt` : `Headphones mode: interrupt ${TUTOR.name} by talking. Use with headphones.`}><HeadphonesIcon /></button>}
           <button className="ctl" onClick={() => interrupt()} disabled={!busy} title={`Stop ${TUTOR.name} so you can talk`}><HandIcon /></button>
