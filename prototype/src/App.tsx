@@ -60,15 +60,15 @@ export default function App() {
     <div className="screen home">
       <TutorFace state="idle" size="ring" />
       <h1>{TUTOR.name} is ready when you are</h1>
-      <p className="muted">Your AI {TUTOR.role.toLowerCase()}. Talk it through out loud, and she'll show you on the board.</p>
+      <p className="muted">Your AI {TUTOR.role.toLowerCase()}. Just talk out loud. She listens, explains, and pops up the steps on screen as she goes.</p>
       <button className="primary big" onClick={() => setScreen("ringing")} disabled={serverDown}>
         <PhoneIcon /> Get a call from {TUTOR.name}
       </button>
-      {serverDown && <p className="warn">Can't reach Emma's server. Start it with npm run dev.</p>}
+      {serverDown && <p className="warn">Can't reach the tutor server. Start it with npm run dev.</p>}
       {health?.mode === "demo" && (
         <p className="hint">Demo mode: no Claude key is set, so {TUTOR.name}'s answers are scripted. Add a key to talk to the real tutor.</p>
       )}
-      <p className="hint">Works best in Chrome or Edge with a microphone. {TUTOR.name} is an AI, not a real person.</p>
+      <p className="hint">You'll need a microphone. Works best in Chrome or Edge. {TUTOR.name} is an AI, not a real person.</p>
     </div>
   );
 }

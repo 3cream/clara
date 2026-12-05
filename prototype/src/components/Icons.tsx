@@ -37,6 +37,9 @@ export const PhoneIcon = ({ hangup }: { hangup?: boolean }) => (
     <path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1z" />
   </svg>
 );
-export const SendIcon = () => (
-  <svg viewBox="0 0 24 24" width="20" height="20" {...P}><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+export const CaptionsIcon = () => (
+  <svg viewBox="0 0 24 24" width="22" height="22" {...P}>
+    <rect x="3" y="5" width="18" height="14" rx="3" />
+    <path d="M10 10.5a2 2 0 1 0 0 3M17 10.5a2 2 0 1 0 0 3" />
+  </svg>
 );

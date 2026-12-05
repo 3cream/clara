@@ -20,8 +20,14 @@ export interface PlotGraph {
   points?: { x: number; y: number; label: string }[];
 }
 
+export interface ShowInfo {
+  title: string;
+  formula?: string;
+  points: string[];
+}
+
 export interface ShowPopup {
-  kind: "quiz" | "fact" | "tip" | "badge";
+  kind: "quiz" | "fact" | "badge";
   title: string;
   body: string;
   choices?: string[];
@@ -30,9 +36,9 @@ export interface ShowPopup {
 
 export type BoardAction =
   | { tool: "show_steps"; input: ShowSteps }
+  | { tool: "show_info"; input: ShowInfo }
   | { tool: "plot_graph"; input: PlotGraph }
-  | { tool: "show_popup"; input: ShowPopup }
-  | { tool: "clear_board"; input: Record<string, never> };
+  | { tool: "show_popup"; input: ShowPopup };
 
 export type TutorEvent =
   | { type: "text"; delta: string }

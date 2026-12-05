@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { ShowPopup } from "../../shared/events";
 
-const ICON: Record<ShowPopup["kind"], string> = { quiz: "?", fact: "★", tip: "💡", badge: "🏅" };
+const ICON: Record<ShowPopup["kind"], string> = { quiz: "?", fact: "★", badge: "🏅" };
 
 export function Popup({ popup, onAnswer, onClose }: {
   popup: ShowPopup;

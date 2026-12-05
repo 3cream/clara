@@ -34,24 +34,23 @@ export function TutorFace({ state, size = "large" }: { state: FaceState; size?: 
 
   return (
     <div className={`face face-${state}`}>
-      <div className="face-motion">{portrait}</div>
-      <div className="face-glow" />
-      <div className="face-badges">
-        <span className="badge-name">{TUTOR.name}</span>
-        <span className="badge-ai" title="Emma is an AI, not a real person">AI tutor</span>
+      <div className="face-backdrop" aria-hidden>{portrait}</div>
+      <div className="face-shift">
+        <div className="face-motion">{portrait}</div>
+        {state !== "idle" && (
+          <div className={`face-status status-${state}`}>
+            {state === "speaking" ? (
+              <span className="bars" aria-hidden><i /><i /><i /><i /><i /></span>
+            ) : state === "thinking" ? (
+              <span className="dots" aria-hidden><i /><i /><i /></span>
+            ) : (
+              <span className="dot" aria-hidden />
+            )}
+            {LABEL[state]}
+          </div>
+        )}
       </div>
-      {state !== "idle" && (
-        <div className={`face-status status-${state}`}>
-          {state === "speaking" ? (
-            <span className="bars" aria-hidden><i /><i /><i /><i /><i /></span>
-          ) : state === "thinking" ? (
-            <span className="dots" aria-hidden><i /><i /><i /></span>
-          ) : (
-            <span className="dot" aria-hidden />
-          )}
-          {LABEL[state]}
-        </div>
-      )}
+      <div className="face-glow" />
     </div>
   );
 }

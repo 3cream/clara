@@ -1,9 +1,9 @@
 import Anthropic from "@anthropic-ai/sdk";
 import type { BoardAction, TutorEvent } from "../shared/events.js";
-import { SYSTEM_PROMPT, TOOLS, TOOL_VALIDATORS } from "./emma.js";
+import { SYSTEM_PROMPT, TOOLS, TOOL_VALIDATORS } from "./persona.js";
 
 export const MODEL = process.env.TUTOR_MODEL ?? "claude-opus-5-5";
-// Low effort keeps replies fast enough for a live call. Raise it if Emma makes mistakes.
+// Low effort keeps replies fast enough for a live call. Raise it if the tutor makes math mistakes.
 const EFFORT = (process.env.TUTOR_EFFORT ?? "low") as "low" | "medium" | "high" | "xhigh" | "max";
 const MAX_TOOL_ROUNDS = 6;
 
@@ -105,7 +105,7 @@ export async function runLiveTurn(session: Session, userText: string, emit: Emit
         content:
           use.name === "show_popup" && (parsed.data as { kind: string }).kind === "quiz"
             ? "Quiz is on screen. The student's pick will arrive as a bracketed note."
-            : "Shown on the board.",
+            : "Shown to the student.",
       });
     }
     session.messages.push({ role: "user", content: results });

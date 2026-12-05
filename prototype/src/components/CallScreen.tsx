@@ -3,27 +3,29 @@ import type { BoardAction, ShowPopup } from "../../shared/events";
 import { TUTOR } from "../config";
 import { newSession, streamTurn } from "../lib/api";
 import { Ears, Voice } from "../lib/speech";
-import { Board, type BoardItem } from "./Board";
-import { CamIcon, HandIcon, HeadphonesIcon, MicIcon, PhoneIcon, SendIcon, SpeakerIcon } from "./Icons";
+import { CamIcon, CaptionsIcon, HandIcon, HeadphonesIcon, MicIcon, PhoneIcon, SpeakerIcon } from "./Icons";
+import { InfoBox, type InfoItem } from "./InfoBox";
 import { Popup } from "./Popup";
 import { TutorFace, type FaceState } from "./TutorFace";
 
 export interface CallSummary { seconds: number; problems: number }
 
 const fmtTime = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+const FADE_MS = 450;
 
 export function CallScreen({ demo, onEnd }: { demo: boolean; onEnd: (s: CallSummary) => void }) {
   const [face, setFace] = useState<FaceState>("thinking");
   const [caption, setCaption] = useState("");
   const [heard, setHeard] = useState("");
-  const [items, setItems] = useState<BoardItem[]>([]);
+  const [info, setInfo] = useState<{ id: number; item: InfoItem } | null>(null);
+  const [infoLeaving, setInfoLeaving] = useState(false);
   const [popup, setPopup] = useState<{ id: number; data: ShowPopup } | null>(null);
   const [micOn, setMicOn] = useState(true);
   const [headphones, setHeadphones] = useState(false);
   const [voiceOn, setVoiceOn] = useState(true);
+  const [captionsOn, setCaptionsOn] = useState(true);
   const [camOn, setCamOn] = useState(false);
-  const [typed, setTyped] = useState("");
-  const [notice, setNotice] = useState<string | null>(null);
+  const [micProblem, setMicProblem] = useState<string | null>(null);
   const [seconds, setSeconds] = useState(0);
 
   // Refs hold live call state so speech callbacks always see current values.
@@ -36,11 +38,14 @@ export function CallScreen({ demo, onEnd }: { demo: boolean; onEnd: (s: CallSumm
   const earsStarted = useRef(false);
   const micOnRef = useRef(micOn);
   const headphonesRef = useRef(headphones);
+  const infoRef = useRef(info);
+  const hideTimer = useRef<number | undefined>(undefined);
   const problems = useRef(0);
   const nextId = useRef(1);
   const selfView = useRef<HTMLVideoElement>(null);
   micOnRef.current = micOn;
   headphonesRef.current = headphones;
+  infoRef.current = info;
 
   const backToListening = () => {
     // Short silences between sentences keep the speaking look instead of flickering.
@@ -61,18 +66,33 @@ export function CallScreen({ demo, onEnd }: { demo: boolean; onEnd: (s: CallSumm
     if (resume && micOnRef.current && earsStarted.current) ears.current?.resume();
   };
 
-  const handleBoard = (a: BoardAction) => {
-    if (a.tool === "show_steps") {
-      problems.current++;
-      setItems((list) => [...list, { id: nextId.current++, kind: "steps", data: a.input }]);
-    } else if (a.tool === "plot_graph") {
-      setItems((list) => [...list, { id: nextId.current++, kind: "graph", data: a.input }]);
-    } else if (a.tool === "show_popup") {
-      setPopup({ id: nextId.current++, data: a.input });
-    } else if (a.tool === "clear_board") {
-      setItems([]);
-    }
+  const showInfo = (item: InfoItem) => {
+    window.clearTimeout(hideTimer.current);
+    hideTimer.current = undefined;
+    setInfoLeaving(false);
+    setInfo({ id: nextId.current++, item });
   };
+
+  const handleBoard = (a: BoardAction) => {
+    if (a.tool === "show_steps") { problems.current++; showInfo({ kind: "steps", data: a.input }); }
+    else if (a.tool === "show_info") showInfo({ kind: "info", data: a.input });
+    else if (a.tool === "plot_graph") showInfo({ kind: "graph", data: a.input });
+    else if (a.tool === "show_popup") setPopup({ id: nextId.current++, data: a.input });
+  };
+
+  // When Clara finishes talking, the info box stays briefly, then fades away.
+  // It does not come back until she shows something new.
+  useEffect(() => {
+    const current = infoRef.current;
+    if (face !== "listening" || !current || hideTimer.current) return;
+    hideTimer.current = window.setTimeout(() => {
+      setInfoLeaving(true);
+      window.setTimeout(() => {
+        if (infoRef.current?.id === current.id) { setInfo(null); setInfoLeaving(false); }
+      }, FADE_MS);
+      hideTimer.current = undefined;
+    }, TUTOR.infoLingerMs);
+  }, [face, info]);
 
   const send = async (text: string) => {
     if (!session.current) return;
@@ -116,12 +136,18 @@ export function CallScreen({ demo, onEnd }: { demo: boolean; onEnd: (s: CallSumm
     v.onSpeakingChange = (speaking) => (speaking ? setFace("speaking") : backToListening());
     e.onInterim = (t) => {
       setHeard(t);
-      // With headphones the mic stays open, so the student can talk over Emma to interrupt.
+      // With headphones the mic stays open, so the student can talk over Clara to interrupt.
       if (t.length > 3 && headphonesRef.current && (v.speaking || turn.current)) interrupt();
     };
-    e.onUtterance = (t) => void send(t);
-    e.onBlocked = (reason) => { setNotice(reason); setMicOn(false); };
-    if (!e.supported) { setNotice("Talking to Emma needs Chrome or Edge. You can type to her below."); setMicOn(false); }
+    e.onUtterance = (t) => {
+      setPopup((p) => (p?.data.kind === "quiz" ? null : p)); // a spoken answer closes the quiz card
+      void send(t);
+    };
+    e.onBlocked = (reason) => { setMicProblem(reason); setMicOn(false); };
+    if (!e.supported) {
+      setMicProblem(`Talking to ${TUTOR.name} needs a browser with speech recognition. Open this page in Chrome or Edge.`);
+      setMicOn(false);
+    }
 
     let cancelled = false;
     newSession()
@@ -130,12 +156,13 @@ export function CallScreen({ demo, onEnd }: { demo: boolean; onEnd: (s: CallSumm
         session.current = id;
         void send("[Call connected. The student just picked up.]");
       })
-      .catch(() => setNotice("Couldn't reach Emma's server. Is it running?"));
+      .catch(() => setCaption(`Couldn't reach ${TUTOR.name}. Is the server running?`));
 
     const timer = window.setInterval(() => setSeconds((s) => s + 1), 1000);
     return () => {
       cancelled = true;
       window.clearInterval(timer);
+      window.clearTimeout(hideTimer.current);
       turn.current?.abort();
       v.cancel();
       e.stop();
@@ -143,21 +170,30 @@ export function CallScreen({ demo, onEnd }: { demo: boolean; onEnd: (s: CallSumm
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Demo mode only: lets automated tests "speak" to Clara without a microphone.
+  useEffect(() => {
+    if (!demo) return;
+    const w = window as unknown as { __tutorHear?: (t: string) => void };
+    w.__tutorHear = (t) => ears.current?.onUtterance(t);
+    return () => { delete w.__tutorHear; };
+  }, [demo]);
+
   useEffect(() => {
     if (!camOn) return;
     let stream: MediaStream | null = null;
     navigator.mediaDevices
       ?.getUserMedia({ video: { width: 320, height: 240 }, audio: false })
       .then((s) => { stream = s; if (selfView.current) selfView.current.srcObject = s; })
-      .catch(() => { setNotice("Camera access was blocked."); setCamOn(false); });
+      .catch(() => setCamOn(false));
     return () => stream?.getTracks().forEach((t) => t.stop());
   }, [camOn]);
 
   const toggleMic = () => {
+    if (micProblem && !micOn) return;
     const on = !micOn;
     setMicOn(on);
     micOnRef.current = on;
-    if (!on) ears.current?.pause();
+    if (!on) { ears.current?.pause(); setHeard(""); }
     else if (face === "listening") backToListening();
   };
 
@@ -174,72 +210,61 @@ export function CallScreen({ demo, onEnd }: { demo: boolean; onEnd: (s: CallSumm
     onEnd({ seconds, problems: problems.current });
   };
 
-  const submitTyped = (ev: React.FormEvent) => {
-    ev.preventDefault();
-    const t = typed.trim();
-    if (!t) return;
-    setTyped("");
-    setHeard("");
-    void send(t);
-  };
-
   const busy = face === "speaking" || face === "thinking";
+  const capText = caption.length > 200 ? "…" + caption.slice(-200) : caption;
 
   return (
-    <div className="call">
+    <div className={`call ${info ? "has-info" : ""}`}>
+      <TutorFace state={face} />
+
       <header className="call-top">
         <div className="call-who">
           <span className="live-dot" /> {TUTOR.name} <span className="muted">· {TUTOR.role}</span>
+          <span className="badge-ai" title={`${TUTOR.name} is an AI, not a real person`}>AI</span>
         </div>
         <div className="call-meta">
-          {demo && <span className="demo-pill" title="No Claude key set, so Emma's replies are scripted">Demo mode</span>}
+          {demo && <span className="demo-pill" title="No Claude key set, so Clara's replies are scripted">Demo mode</span>}
           <span className="timer">{fmtTime(seconds)}</span>
         </div>
       </header>
 
-      <main className="call-main">
-        <div className="stage">
-          <TutorFace state={face} />
-          {camOn && <video ref={selfView} className="self-view" autoPlay muted playsInline />}
-          {popup && (
-            <Popup
-              key={popup.id}
-              popup={popup.data}
-              onClose={() => setPopup(null)}
-              onAnswer={(choice, correct) =>
-                void send(`[Quiz answer: the student picked "${choice}", which is ${correct ? "correct" : "incorrect"}.]`)
-              }
-            />
-          )}
-          <div className="captions" aria-live="polite">
-            {caption && <p className="cap cap-emma"><b>{TUTOR.name}</b> {caption.length > 260 ? "…" + caption.slice(-260) : caption}</p>}
-            {heard && <p className="cap cap-you"><b>You</b> {heard}</p>}
-          </div>
-        </div>
-        <Board items={items} />
-      </main>
+      {info && <InfoBox key={info.id} item={info.item} finished={face === "listening"} leaving={infoLeaving} />}
 
-      {notice && (
-        <div className="notice" role="status">
-          {notice} <button className="link-btn" onClick={() => setNotice(null)}>Dismiss</button>
-        </div>
+      {popup && (
+        <Popup
+          key={popup.id}
+          popup={popup.data}
+          onClose={() => setPopup(null)}
+          onAnswer={(choice, correct) =>
+            void send(`[Quiz answer: the student tapped "${choice}", which is ${correct ? "correct" : "incorrect"}.]`)
+          }
+        />
       )}
 
-      <footer className="controls">
-        <form className="type-box" onSubmit={submitTyped}>
-          <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={`Type to ${TUTOR.name}…`} aria-label={`Message ${TUTOR.name}`} maxLength={1000} />
-          <button type="submit" aria-label="Send" disabled={!typed.trim()}><SendIcon /></button>
-        </form>
-        <div className="buttons">
+      {camOn && <video ref={selfView} className="self-view" autoPlay muted playsInline />}
+
+      <div className="bottom">
+        {micProblem ? (
+          <div className="mic-problem" role="alert">{micProblem}</div>
+        ) : !micOn ? (
+          <div className="you-pill muted-pill">You're muted. Tap the mic to talk.</div>
+        ) : heard ? (
+          <div className="you-pill"><span className="you-dot" /> {heard}</div>
+        ) : null}
+        {captionsOn && capText && (
+          <p className="cap" aria-live="polite"><b>{TUTOR.name}</b> {capText}</p>
+        )}
+        <div className="controls">
           <button className={`ctl ${micOn ? "" : "off"}`} onClick={toggleMic} title={micOn ? "Mute mic" : "Unmute mic"}><MicIcon off={!micOn} /></button>
-          <button className={`ctl ${voiceOn ? "" : "off"}`} onClick={toggleVoice} title={voiceOn ? "Mute Emma" : "Unmute Emma"}><SpeakerIcon off={!voiceOn} /></button>
+          <button className={`ctl ${voiceOn ? "" : "off"}`} onClick={toggleVoice} title={voiceOn ? `Mute ${TUTOR.name}` : `Unmute ${TUTOR.name}`}><SpeakerIcon off={!voiceOn} /></button>
+          <button className={`ctl ${captionsOn ? "on" : ""}`} onClick={() => setCaptionsOn((c) => !c)} title={captionsOn ? "Hide captions" : "Show captions"}><CaptionsIcon /></button>
           <button className={`ctl ${camOn ? "on" : ""}`} onClick={() => setCamOn((c) => !c)} title={camOn ? "Turn camera off" : "Turn camera on"}><CamIcon off={!camOn} /></button>
           <button className={`ctl ${headphones ? "on" : ""}`} onClick={() => setHeadphones((h) => !h)}
-            title={headphones ? "Headphones mode on: talk over Emma to interrupt" : "Headphones mode: lets you interrupt Emma by talking. Use with headphones."}><HeadphonesIcon /></button>
-          <button className="ctl" onClick={() => interrupt()} disabled={!busy} title="Stop Emma so you can talk"><HandIcon /></button>
+            title={headphones ? `Headphones mode on: talk over ${TUTOR.name} to interrupt` : `Headphones mode: interrupt ${TUTOR.name} by talking. Use with headphones.`}><HeadphonesIcon /></button>
+          <button className="ctl" onClick={() => interrupt()} disabled={!busy} title={`Stop ${TUTOR.name} so you can talk`}><HandIcon /></button>
           <button className="ctl end" onClick={endCall} title="End call"><PhoneIcon hangup /></button>
         </div>
-      </footer>
+      </div>
     </div>
   );
 }

@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import type { HealthInfo, TutorEvent } from "../shared/events.js";
 import { MODEL, runLiveTurn, type Session } from "./brain.js";
 import { runDemoTurn } from "./demo.js";
-import { TUTOR_NAME } from "./emma.js";
+import { TUTOR_NAME } from "./persona.js";
 
 const hasKey = Boolean(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN);
 const DEMO = process.env.DEMO_MODE === "1" || (!hasKey && process.env.DEMO_MODE !== "0");
@@ -57,7 +57,7 @@ app.post("/api/turn", async (req, res) => {
     if (!abort.signal.aborted) emit({ type: "done" });
   } catch (err) {
     console.error("[turn failed]", err);
-    if (!abort.signal.aborted) emit({ type: "error", message: "Emma lost her train of thought. Try saying that again." });
+    if (!abort.signal.aborted) emit({ type: "error", message: `${TUTOR_NAME} lost her train of thought. Try saying that again.` });
   }
   res.end();
 });

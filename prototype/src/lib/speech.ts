@@ -82,7 +82,7 @@ export class Ears {
   }
 }
 
-/** Emma's voice. Speaks streamed text sentence by sentence so she starts talking sooner. */
+/** The tutor's voice. Speaks streamed text sentence by sentence so she starts talking sooner. */
 export class Voice {
   enabled = true;
   onSpeakingChange: (speaking: boolean) => void = () => {};
