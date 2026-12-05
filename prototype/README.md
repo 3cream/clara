@@ -46,13 +46,16 @@ Clara's portrait is `public/clara.jpg` (full size in `faces/clara.jpg`). It show
 
 The live face is a real-time video of Clara that moves her lips, blinks and reacts as she talks. It comes from [Anam](https://lab.anam.ai). Anam also gives her a natural voice and listens to your microphone. Claude still writes every word she says.
 
-Clara's custom face and voice are already made in your Anam account. Her face is "Clara 2" in the Lab, made from `faces/clara.jpg` on Anam's realistic Cara 4 model. Her voice is "Clara": an original voice designed in ElevenLabs to fit her face, then cloned into Anam so it runs on Anam's fast speech engine at no extra cost. `.env.example` holds both IDs and her warm facial style.
+Clara's custom face and voice are already made. Her face is "Clara 2" in your Anam account, made from `faces/clara.jpg` on Anam's realistic Cara 4 model. Her voice is "Clara" in your ElevenLabs account, an original voice designed to fit her face. `.env.example` holds both IDs.
 
 1. Copy `.env.example` to `.env` if you haven't.
-2. In the [Anam Lab](https://lab.anam.ai), make an API key and type it after `ANAM_API_KEY=` in `.env` yourself. Use the same Anam account Clara's face was made in. Never paste the key into a chat.
-3. Restart `npm run dev`. The server prints `Live face on (Anam)`. Call Clara: her photo shows for a second or two, then the live video fades in.
+2. In the [Anam Lab](https://lab.anam.ai), make an API key and type it after `ANAM_API_KEY=` in `.env` yourself. Use the same Anam account Clara's face was made in.
+3. In ElevenLabs, open Developers, then API Keys, and create a key with Text to Speech access. Copy the long key that starts with `sk_` (it's shown only once) and type it after `ELEVENLABS_API_KEY=` in `.env`. Never paste either key into a chat.
+4. Restart `npm run dev`. The server prints `Live face on (Anam)`. Call Clara: her photo shows for a second or two, then the live video fades in.
 
-If the live face can't connect, the call carries on with her photo and the browser voice, and the browser console says why. Live-face minutes come out of your Anam plan, so end calls when you're done testing.
+How her voice works: for each sentence Claude writes, the server asks ElevenLabs for speech in her voice and streams it to the browser, which hands it to Anam. Anam moves her face to match. Without the ElevenLabs key, Anam speaks with its stock voice instead (`ANAM_VOICE_ID`).
+
+If the live face can't connect, the call carries on with her photo and the browser voice, and the browser console says why. Live-face minutes come out of your Anam plan, and every word she says comes out of your ElevenLabs characters (the Starter plan's 40,000 a month is about 40 minutes of her talking), so end calls when you're done testing.
 
 ## What pops up on screen
 
@@ -72,13 +75,14 @@ The box stays for 5 seconds after Clara stops talking. Change `infoLingerMs` in 
 |---|---|---|
 | Call screens | `src/App.tsx`, `src/components/CallScreen.tsx` | Ringing, accept, full-screen call, end screen |
 | Face | `src/components/TutorFace.tsx` | Clara's live video, or her photo with speaking, listening and thinking states |
-| Live face | `src/lib/avatar.ts`, `server/avatar.ts` | Connects to Anam: streams her face, speaks Claude's words, hears the student |
+| Live face | `src/lib/avatar.ts`, `server/avatar.ts` | Connects to Anam: streams her face and feeds it her voice |
+| Her voice | `server/voice.ts` | Turns each sentence into her ElevenLabs voice |
 | Pop-up boxes | `src/components/InfoBox.tsx`, `src/components/Popup.tsx` | Steps, key info, graphs, quizzes, badges |
 | Speech | `src/lib/speech.ts` | Browser speech recognition and voice, used when the live face is off |
 | Brain | `server/brain.ts`, `server/persona.ts` | Claude with Clara's teaching instructions and on-screen tools |
 | Demo | `server/demo.ts` | Scripted Clara when no key is set |
 
-When you stop talking, your words go to the server. Claude streams Clara's reply back, and she speaks it sentence by sentence as it arrives. With the live face on, each sentence goes to Anam, which turns it into her voice and lip movement. Anam also turns your speech into text and cuts her off if you talk over her. When Claude calls an on-screen tool, the box pops up while she keeps talking.
+When you stop talking, your words go to the server. Claude streams Clara's reply back, and she speaks it sentence by sentence as it arrives. With the live face and her ElevenLabs voice on, each sentence becomes speech in her voice, and Anam lip-syncs her face to it. Chrome's speech recognition hears you. With the live face on Anam's own voice, Anam speaks, hears you, and cuts her off if you talk over her. When Claude calls an on-screen tool, the box pops up while she keeps talking.
 
 To rename the tutor, change `TUTOR_NAME` in `server/persona.ts` and `name` in `src/config.ts`.
 
@@ -88,14 +92,14 @@ To rename the tutor, change `TUTOR_NAME` in `server/persona.ts` and `name` in `s
 - **Speaker:** mute Clara's voice.
 - **CC:** show or hide captions of what Clara says.
 - **Camera:** shows your own camera in a corner. Off by default, and never sent anywhere.
-- **Headphones mode:** keeps the mic open while Clara talks, so you can interrupt by speaking. Use it only with headphones, or Clara hears herself. Hidden with the live face, which cancels echo so you can always talk over her.
+- **Headphones mode:** keeps the mic open while Clara talks, so you can interrupt by speaking. Use it only with headphones, or Clara hears herself. Hidden when Anam's own voice and hearing are on, because Anam cancels echo so you can always talk over her.
 - **Hand:** stop Clara mid-sentence.
 
 ## Known limits of this prototype
 
 - Without the live face, Clara is a still photo with light motion and the browser's robotic voice. Voice input then works only in Chrome and Edge, and Chrome sends microphone audio to Google's speech service, which matters for privacy with real students. Without headphones mode, she stops listening while she talks.
-- The live face was tested against a stand-in for Anam, not Anam itself, because this build machine can't reach Anam. Check these with your own key: that Anam transcribes your speech in this mode, how quickly she starts talking, and how the face looks while she listens.
-- With the live face, your voice goes to Anam to be turned into text. Check Anam's data terms before using it with real students.
+- The live video was tested against a stand-in for Anam, because this build machine can't play Anam's video. Anam's real session tokens and ElevenLabs' real voice were tested. Check on your first call: how quickly she starts talking, and how her lips match her voice.
+- With her ElevenLabs voice, Chrome hears you, so voice input needs Chrome or Edge, and Chrome sends your audio to Google to turn it into text. Use headphones mode to talk over her. Check Google's, Anam's and ElevenLabs' data terms before using it with real students.
 - Anyone who can reach your server can start live-face sessions on your Anam plan. Add accounts and limits before putting it on the internet.
 - Conversations live in server memory and disappear on restart. There are no accounts.
 - It is not ready for children under 13. Parental consent and privacy work come first.

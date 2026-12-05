@@ -7,6 +7,7 @@ import type { HealthInfo, TutorEvent } from "../shared/events.js";
 import { MODEL, runLiveTurn, type Session } from "./brain.js";
 import { AVATAR_ENABLED, avatarSetupProblem, createAvatarSession, getAvatarPhoto } from "./avatar.js";
 import { runDemoTurn } from "./demo.js";
+import { synthesize, VOICE_ENABLED, VOICE_SAMPLE_RATE, voiceSetupProblem } from "./voice.js";
 import { TUTOR_NAME } from "./persona.js";
 
 const hasKey = Boolean(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN);
@@ -30,6 +31,7 @@ app.get("/api/health", async (_req, res) => {
     model: DEMO ? null : MODEL,
     avatar: AVATAR_ENABLED,
     avatarPhoto: await getAvatarPhoto(),
+    avatarVoice: AVATAR_ENABLED && VOICE_ENABLED ? { sampleRate: VOICE_SAMPLE_RATE } : null,
   };
   res.json(info);
 });
@@ -47,6 +49,33 @@ app.post("/api/avatar/session", async (_req, res) => {
   } catch (err) {
     console.error("[avatar session failed]", err instanceof Error ? err.message : err);
     res.status(AVATAR_ENABLED ? 502 : 503).json({ error: "Live face unavailable" });
+  }
+});
+
+// One sentence of Clara's ElevenLabs voice, as raw PCM for Anam to lip-sync.
+app.post("/api/tts", async (req, res) => {
+  const text = req.body?.text;
+  if (!VOICE_ENABLED) return void res.status(503).json({ error: "Voice not set up" });
+  if (typeof text !== "string" || !text.trim() || text.length > 1000) {
+    return void res.status(400).json({ error: "Text must be 1 to 1000 characters." });
+  }
+  const abort = new AbortController();
+  res.on("close", () => { if (!res.writableEnded) abort.abort(); });
+  try {
+    const upstream = await synthesize(text.trim(), abort.signal);
+    res.writeHead(200, { "Content-Type": "application/octet-stream", "Cache-Control": "no-store" });
+    const reader = upstream.body!.getReader();
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      res.write(value);
+    }
+    res.end();
+  } catch (err) {
+    if (abort.signal.aborted) return;
+    console.error("[tts failed]", err instanceof Error ? err.message : err);
+    if (!res.headersSent) res.status(502).json({ error: "Voice unavailable" });
+    else res.end();
   }
 });
 
@@ -87,5 +116,7 @@ if (process.env.NODE_ENV === "production") {
 
 app.listen(PORT, () => {
   console.log(`${TUTOR_NAME} server on http://localhost:${PORT} (${DEMO ? "demo mode, no Claude key" : `live, ${MODEL}`})`);
-  console.log(avatarSetupProblem() ?? "Live face on (Anam)");
+  console.log(avatarSetupProblem() ?? (VOICE_ENABLED ? "Live face on (Anam), voice from ElevenLabs" : "Live face on (Anam)"));
+  const vp = voiceSetupProblem();
+  if (vp) console.log(vp);
 });

@@ -6,6 +6,7 @@
 // and transcribes what the student says.
 
 import { TUTOR_NAME } from "./persona.js";
+import { VOICE_ENABLED } from "./voice.js";
 
 const API_BASE = process.env.ANAM_API_BASE ?? "https://api.anam.ai";
 const KEY = process.env.ANAM_API_KEY ?? "";
@@ -15,11 +16,12 @@ const VOICE_ID = process.env.ANAM_VOICE_ID ?? "";
 const STYLE = process.env.ANAM_STYLE ?? "";
 const MAX_SESSION_SECONDS = Number(process.env.ANAM_MAX_SESSION_SECONDS ?? 1800);
 
-export const AVATAR_ENABLED = Boolean(KEY && AVATAR_ID && VOICE_ID);
+// With Clara's ElevenLabs voice on, Anam only draws her face, so it needs no Anam voice.
+export const AVATAR_ENABLED = Boolean(KEY && AVATAR_ID && (VOICE_ID || VOICE_ENABLED));
 
 export function avatarSetupProblem(): string | null {
   if (AVATAR_ENABLED) return null;
-  const missing = [!KEY && "ANAM_API_KEY", !AVATAR_ID && "ANAM_AVATAR_ID", !VOICE_ID && "ANAM_VOICE_ID"].filter(Boolean);
+  const missing = [!KEY && "ANAM_API_KEY", !AVATAR_ID && "ANAM_AVATAR_ID", !VOICE_ID && !VOICE_ENABLED && "ANAM_VOICE_ID"].filter(Boolean);
   return `Live face is off. Missing in .env: ${missing.join(", ")}`;
 }
 
@@ -48,7 +50,10 @@ export async function getAvatarPhoto(): Promise<string | null> {
 
 export async function createAvatarSession(): Promise<string> {
   if (!AVATAR_ENABLED) throw new Error(avatarSetupProblem() ?? "Live face is off");
-  const personaConfig: Record<string, unknown> = {
+  // Audio passthrough: Anam renders the face, and our app supplies Clara's voice.
+  const personaConfig: Record<string, unknown> = VOICE_ENABLED
+    ? { avatarId: AVATAR_ID, enableAudioPassthrough: true, maxSessionLengthSeconds: MAX_SESSION_SECONDS }
+    : {
     name: TUTOR_NAME,
     avatarId: AVATAR_ID,
     voiceId: VOICE_ID,

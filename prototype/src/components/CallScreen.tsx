@@ -17,7 +17,13 @@ const VIDEO_ID = "clara-live-video";
 
 type LiveState = "off" | "connecting" | "playing";
 
-export function CallScreen({ demo, avatar, onEnd }: { demo: boolean; avatar: boolean; onEnd: (s: CallSummary) => void }) {
+export function CallScreen({ demo, avatar, avatarVoice, onEnd }: {
+  demo: boolean;
+  avatar: boolean;
+  /** Set when Clara's voice comes from ElevenLabs and Anam only draws her face. */
+  avatarVoice: { sampleRate: number } | null;
+  onEnd: (s: CallSummary) => void;
+}) {
   const [face, setFace] = useState<FaceState>("thinking");
   const [caption, setCaption] = useState("");
   const [heard, setHeard] = useState("");
@@ -46,6 +52,9 @@ export function CallScreen({ demo, avatar, onEnd }: { demo: boolean; avatar: boo
   const headphonesRef = useRef(headphones);
   const voiceOnRef = useRef(voiceOn);
   const liveRef = useRef(avatar);
+  // Whether the live face also hears the student (Anam voice mode). In passthrough mode it doesn't.
+  const avatarHears = avatar && !avatarVoice;
+  const hearsRef = useRef(avatarHears);
   const infoRef = useRef(info);
   const hideTimer = useRef<number | undefined>(undefined);
   const problems = useRef(0);
@@ -56,9 +65,9 @@ export function CallScreen({ demo, avatar, onEnd }: { demo: boolean; avatar: boo
   voiceOnRef.current = voiceOn;
   infoRef.current = info;
 
-  // The live face cancels its own echo, so the mic can stay open while Clara talks,
-  // just like headphones mode. Browser speech without headphones takes turns instead.
-  const fullDuplex = () => headphonesRef.current || liveRef.current;
+  // When Anam hears the student it cancels Clara's echo, so the mic can stay open while she
+  // talks, just like headphones mode. Browser recognition without headphones takes turns.
+  const fullDuplex = () => headphonesRef.current || hearsRef.current;
 
   const backToListening = () => {
     // Short silences between sentences keep the speaking look instead of flickering.
@@ -161,10 +170,7 @@ export function CallScreen({ demo, avatar, onEnd }: { demo: boolean; avatar: boo
       e.onBlocked = (reason) => { setMicProblem(reason); setMicOn(false); micOnRef.current = false; };
     };
 
-    const startBrowserSpeech = (carryOver = "") => {
-      const v = new Voice(TUTOR.preferredVoices);
-      const e = new Ears();
-      wire(v, e);
+    const checkEars = (e: Listener) => {
       if (!e.supported) {
         setMicProblem(`Talking to ${TUTOR.name} needs a browser with speech recognition. Open this page in Chrome or Edge.`);
         setMicOn(false);
@@ -173,12 +179,21 @@ export function CallScreen({ demo, avatar, onEnd }: { demo: boolean; avatar: boo
         e.start();
         if (!micOnRef.current || (turn.current && !fullDuplex())) e.pause();
       }
+    };
+
+    const startBrowserSpeech = (carryOver = "") => {
+      const old = ears.current;
+      const v = new Voice(TUTOR.preferredVoices);
+      const e = old instanceof Ears ? old : new Ears(); // keep listening if browser ears are already on
+      wire(v, e);
+      if (e !== old) checkEars(e);
       if (carryOver.trim()) { v.push(carryOver); if (streamDone.current) v.flush(); }
     };
 
     if (avatar) {
-      const a = new LiveAvatar(VIDEO_ID);
-      wire(a, a);
+      const a = new LiveAvatar(VIDEO_ID, { passthroughRate: avatarVoice?.sampleRate });
+      if (a.hears) wire(a, a);
+      else { const e = new Ears(); wire(a, e); checkEars(e); }
       a.onBargeIn = () => interrupt();
       a.onVideo = () => setLive("playing");
       a.onLost = (why) => {
@@ -186,7 +201,9 @@ export function CallScreen({ demo, avatar, onEnd }: { demo: boolean; avatar: boo
         console.warn("[live face unavailable, using photo mode]", why);
         const unspoken = a.takeUnspoken();
         a.stop();
+        if (ears.current === a) ears.current = null;
         liveRef.current = false;
+        hearsRef.current = false;
         setLive("off");
         startBrowserSpeech(unspoken);
       };
@@ -208,6 +225,7 @@ export function CallScreen({ demo, avatar, onEnd }: { demo: boolean; avatar: boo
     const timer = window.setInterval(() => setSeconds((s) => s + 1), 1000);
     return () => {
       cancelled = true;
+      if (voice.current !== ears.current) (voice.current as { stop?: () => void } | null)?.stop?.();
       window.clearInterval(timer);
       window.clearTimeout(hideTimer.current);
       turn.current?.abort();
@@ -255,6 +273,7 @@ export function CallScreen({ demo, avatar, onEnd }: { demo: boolean; avatar: boo
   const endCall = () => {
     interrupt(false);
     ears.current?.stop();
+    if (voice.current !== ears.current) (voice.current as { stop?: () => void } | null)?.stop?.();
     onEnd({ seconds, problems: problems.current });
   };
 
@@ -308,7 +327,7 @@ export function CallScreen({ demo, avatar, onEnd }: { demo: boolean; avatar: boo
           <button className={`ctl ${voiceOn ? "" : "off"}`} onClick={toggleVoice} title={voiceOn ? `Mute ${TUTOR.name}` : `Unmute ${TUTOR.name}`}><SpeakerIcon off={!voiceOn} /></button>
           <button className={`ctl ${captionsOn ? "on" : ""}`} onClick={() => setCaptionsOn((c) => !c)} title={captionsOn ? "Hide captions" : "Show captions"}><CaptionsIcon /></button>
           <button className={`ctl ${camOn ? "on" : ""}`} onClick={() => setCamOn((c) => !c)} title={camOn ? "Turn camera off" : "Turn camera on"}><CamIcon off={!camOn} /></button>
-          {live === "off" && <button className={`ctl ${headphones ? "on" : ""}`} onClick={() => setHeadphones((h) => !h)}
+          {!(live !== "off" && avatarHears) && <button className={`ctl ${headphones ? "on" : ""}`} onClick={() => setHeadphones((h) => !h)}
             title={headphones ? `Headphones mode on: talk over ${TUTOR.name} to interrupt` : `Headphones mode: interrupt ${TUTOR.name} by talking. Use with headphones.`}><HeadphonesIcon /></button>}
           <button className="ctl" onClick={() => interrupt()} disabled={!busy} title={`Stop ${TUTOR.name} so you can talk`}><HandIcon /></button>
           <button className="ctl end" onClick={endCall} title="End call"><PhoneIcon hangup /></button>

@@ -54,4 +54,6 @@ export interface HealthInfo {
   avatar: boolean;
   /** Still picture of the live avatar, so the face matches before the video starts. */
   avatarPhoto: string | null;
+  /** Set when Clara's voice comes from ElevenLabs and Anam only draws her face. */
+  avatarVoice: { sampleRate: number } | null;
 }

@@ -1,11 +1,21 @@
-// Clara's live face. Anam streams a lip-synced video of Clara over WebRTC,
-// speaks the words Claude writes, and transcribes the student's microphone.
-// One object plays both roles the call screen needs: her voice and her ears.
+// Clara's live face. Anam streams a lip-synced video of Clara over WebRTC.
+// Two modes:
+// - Anam voice: Anam speaks the words Claude writes and transcribes the student's mic,
+//   so this one object is both her voice and her ears.
+// - Passthrough: Clara's server turns each sentence into her ElevenLabs voice, and this
+//   object feeds that audio to Anam, which lip-syncs her face to it. Anam doesn't
+//   listen in this mode, so the call screen uses browser speech recognition as her ears.
 
 import { AnamEvent, createClient, MessageRole, type AnamClient } from "@anam-ai/js-sdk";
 import type { Listener, Speaker } from "./speech";
 
 type TalkStream = ReturnType<AnamClient["createTalkMessageStream"]>;
+type AudioStream = ReturnType<AnamClient["createAgentAudioInputStream"]>;
+
+export interface LiveAvatarOptions {
+  /** Sample rate of the server's PCM audio. Set it to use Clara's ElevenLabs voice. */
+  passthroughRate?: number;
+}
 
 const SENTENCE = /[^.!?]*[.!?]+["')\]]*\s+/g;
 const SOUND_LEVEL = 0.012; // RMS above this means Clara's audio is playing
@@ -51,14 +61,33 @@ export class LiveAvatar implements Speaker, Listener {
   private samples: Float32Array<ArrayBuffer> | null = null;
   private ticker: number | undefined;
 
-  constructor(private videoElementId: string) {}
+  // Passthrough mode: sentences waiting to be voiced, and the audio going to Anam.
+  private readonly passthroughRate: number | null;
+  private audio: AudioStream | null = null;
+  private ttsQueue: string[] = [];
+  private ttsBusy = false;
+  private ttsAbort: AbortController | null = null;
+  private endRequested = false;
+
+  constructor(private videoElementId: string, opts: LiveAvatarOptions = {}) {
+    this.passthroughRate = opts.passthroughRate ?? null;
+  }
+
+  /** True when Anam transcribes the student, so this object can also be the call's ears. */
+  get hears() { return this.passthroughRate === null; }
 
   async connect(sessionToken: string) {
-    const client = createClient(sessionToken);
+    // In passthrough mode the browser's own recognition uses the mic, so Anam leaves it alone.
+    const client = createClient(sessionToken, this.passthroughRate ? { disableInputAudio: true } : undefined);
     this.client = client;
 
     client.addListener(AnamEvent.SESSION_READY, () => {
       this.ready = true;
+      if (this.passthroughRate) {
+        this.audio = client.createAgentAudioInputStream({ encoding: "pcm_s16le", sampleRate: this.passthroughRate, channels: 1 });
+        void this.pumpVoice();
+        return;
+      }
       const queued = this.waiting.splice(0);
       for (const s of queued) this.send(s);
       if (this.endWhenReady) { this.endWhenReady = false; this.endStream(); }
@@ -131,6 +160,11 @@ export class LiveAvatar implements Speaker, Listener {
   flush() {
     if (this.buf.trim()) this.send(this.buf);
     this.buf = "";
+    if (this.passthroughRate) {
+      this.endRequested = true;
+      if (!this.ttsBusy && this.ready) this.finishVoice();
+      return;
+    }
     if (!this.ready) { this.endWhenReady = this.waiting.length > 0; return; }
     this.endStream();
   }
@@ -138,6 +172,10 @@ export class LiveAvatar implements Speaker, Listener {
   cancel() {
     this.buf = "";
     this.waiting = [];
+    this.ttsQueue = [];
+    this.endRequested = false;
+    this.ttsAbort?.abort();
+    if (this.audio && this.audio.getSequenceNumber() > 0) this.audio.endSequence();
     this.endWhenReady = false;
     this.stream = null;
     this.outstanding = false;
@@ -147,8 +185,9 @@ export class LiveAvatar implements Speaker, Listener {
 
   /** Text that was never spoken because the face never connected. */
   takeUnspoken(): string {
-    const text = this.waiting.join("") + this.buf;
+    const text = this.waiting.join("") + this.ttsQueue.join("") + this.buf;
     this.waiting = [];
+    this.ttsQueue = [];
     this.buf = "";
     return text;
   }
@@ -169,13 +208,21 @@ export class LiveAvatar implements Speaker, Listener {
   // ---- internals ----
 
   private mic(on: boolean) {
-    if (!this.ready || !this.client) return;
+    if (!this.ready || !this.client || this.passthroughRate) return;
     if (on) this.client.unmuteInputAudio();
     else this.client.muteInputAudio();
   }
 
   private send(text: string) {
     if (!text.trim()) return;
+    if (this.passthroughRate) {
+      this.ttsQueue.push(text);
+      this.outstanding = true;
+      this.endedAt = 0;
+      this.setSpeaking(true);
+      void this.pumpVoice();
+      return;
+    }
     if (!this.ready || !this.client) { this.waiting.push(text); return; }
     // Anam closes a talk stream after 15s without text (for example while Claude
     // is drawing a graph), so start a fresh one whenever the last is done.
@@ -195,6 +242,58 @@ export class LiveAvatar implements Speaker, Listener {
     s.streamMessageChunk(text, false).catch(() => {
       if (this.stream === s) this.stream = null;
     });
+  }
+
+  // Passthrough: voice each queued sentence on the server and stream the audio to Anam, in order.
+  private async pumpVoice() {
+    if (this.ttsBusy || !this.ready || !this.audio) return;
+    this.ttsBusy = true;
+    try {
+      while (this.ttsQueue.length && !this.stopped) {
+        const text = this.ttsQueue.shift()!;
+        const ctrl = new AbortController();
+        this.ttsAbort = ctrl;
+        try {
+          await this.streamSentence(text, ctrl.signal);
+        } catch (err) {
+          if (ctrl.signal.aborted) continue; // interrupted: cancel() already cleared the queue
+          this.onLost(`Clara's voice failed: ${err instanceof Error ? err.message : String(err)}`);
+          return;
+        }
+      }
+    } finally {
+      this.ttsBusy = false;
+      this.ttsAbort = null;
+    }
+    if (this.endRequested) this.finishVoice();
+  }
+
+  private async streamSentence(text: string, signal: AbortSignal) {
+    const r = await fetch("/api/tts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text }),
+      signal,
+    });
+    if (!r.ok || !r.body) throw new Error(`server said ${r.status}`);
+    const reader = r.body.getReader();
+    let carry: Uint8Array | null = null; // 16-bit samples must not be split between chunks
+    const CHUNK = 9600; // 200 ms at 24 kHz
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done || signal.aborted) break;
+      let bytes: Uint8Array = value;
+      if (carry) { const joined = new Uint8Array(carry.length + bytes.length); joined.set(carry); joined.set(bytes, carry.length); bytes = joined; carry = null; }
+      const even = bytes.length - (bytes.length % 2);
+      if (even < bytes.length) carry = bytes.slice(even);
+      for (let i = 0; i < even; i += CHUNK) this.audio?.sendAudioChunk(bytes.subarray(i, Math.min(i + CHUNK, even)));
+    }
+  }
+
+  private finishVoice() {
+    this.endRequested = false;
+    if (this.audio && this.audio.getSequenceNumber() > 0) this.audio.endSequence();
+    this.endedAt = Date.now();
   }
 
   private endStream() {
