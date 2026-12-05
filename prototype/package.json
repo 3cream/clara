@@ -10,7 +10,8 @@
     "build": "vite build",
     "start": "NODE_ENV=production tsx server/index.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.server.json",
-    "link-voice": "tsx server/link-voice.ts"
+    "link-voice": "tsx server/link-voice.ts",
+    "update": "bash scripts/update.sh"
   },
   "dependencies": {
     "@anam-ai/js-sdk": "^4.30.1",

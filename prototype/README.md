@@ -24,6 +24,8 @@ npm run dev
 
 Then open http://localhost:5173, click **Get a call from Clara**, accept the call, and allow the microphone when Chrome asks.
 
+**Updating:** in the prototype folder, run `npm run update`. It downloads the newest Clara, keeps your `.env` and what she remembers about each student, installs, links her voice if needed, and starts her.
+
 Without a Claude key, Clara runs in **demo mode** with scripted replies. Try saying "two x plus three equals eleven" or "what is slope?"
 
 ### Turn on the real tutor
