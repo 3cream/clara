@@ -38,15 +38,15 @@ Then set `DEMO_MODE=0` in `.env`. Or skip the sign-in and paste an API key into 
 
 If Claude Code warns that its own login is expiring, run `/login` in Claude Code first, so it doesn't switch to the Console sign-in and bill your conversation there.
 
-### Use the real face photo
+### Clara's face photo
 
-Download Clara's portrait from your Higgsfield account and save it as `public/clara.png`. Until then the app loads the original from Higgsfield, and shows a placeholder letter if that fails. The photo is also what shows while her live face connects, and if it fails.
+Clara's portrait is `public/clara.jpg` (full size in `faces/clara.jpg`). It shows on the home and ringing screens, and in the call when the live face is off. With the live face on, the app shows her Anam avatar's own picture until the video starts.
 
 ### Turn on Clara's live face
 
 The live face is a real-time video of Clara that moves her lips, blinks and reacts as she talks. It comes from [Anam](https://lab.anam.ai). Anam also gives her a natural voice and listens to your microphone. Claude still writes every word she says.
 
-Clara's custom face is already made in your Anam account, from her portrait, on Anam's realistic Cara 4 model. `.env.example` holds her avatar ID, her voice and her warm facial style.
+Clara's custom face is already made in your Anam account (it's called "Clara 2" in the Lab), from `faces/clara.jpg`, on Anam's realistic Cara 4 model. `.env.example` holds her avatar ID, her voice and her warm facial style.
 
 1. Copy `.env.example` to `.env` if you haven't.
 2. In the [Anam Lab](https://lab.anam.ai), make an API key and type it after `ANAM_API_KEY=` in `.env` yourself. Use the same Anam account Clara's face was made in. Never paste the key into a chat.
