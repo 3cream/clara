@@ -14,7 +14,10 @@ export async function newSession(): Promise<string> {
 
 export async function getAvatarToken(): Promise<string> {
   const r = await fetch("/api/avatar/session", { method: "POST" });
-  if (!r.ok) throw new Error("Live face unavailable");
+  if (!r.ok) {
+    const detail = ((await r.json().catch(() => ({}))) as { error?: string }).error;
+    throw new Error(detail ?? `Live face unavailable (server answered ${r.status})`);
+  }
   return (await r.json()).sessionToken;
 }
 
@@ -50,4 +53,13 @@ export async function streamTurn(
       if (line) onEvent(JSON.parse(line.slice(6)) as TutorEvent);
     }
   }
+}
+
+/** Tells the server why the live face failed, so it prints in the terminal. Best effort. */
+export function reportLiveFaceProblem(why: string) {
+  void fetch("/api/live-face-problem", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ why: why.slice(0, 400) }),
+  }).catch(() => {});
 }

@@ -7,7 +7,7 @@ import type { HealthInfo, TutorEvent } from "../shared/events.js";
 import { MODEL, runLiveTurn, type Session } from "./brain.js";
 import { AVATAR_ENABLED, avatarSetupProblem, createAvatarSession, getAvatarPhoto } from "./avatar.js";
 import { runDemoTurn } from "./demo.js";
-import { synthesize, VOICE_ENABLED, VOICE_SAMPLE_RATE, voiceSetupProblem } from "./voice.js";
+import { ANAM_SPEAKS, synthesize, VOICE_ENABLED, VOICE_SAMPLE_RATE, voiceSetupProblem } from "./voice.js";
 import { TUTOR_NAME } from "./persona.js";
 
 const hasKey = Boolean(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN);
@@ -47,9 +47,22 @@ app.post("/api/avatar/session", async (_req, res) => {
   try {
     res.json({ sessionToken: await createAvatarSession() });
   } catch (err) {
-    console.error("[avatar session failed]", err instanceof Error ? err.message : err);
-    res.status(AVATAR_ENABLED ? 502 : 503).json({ error: "Live face unavailable" });
+    const why = err instanceof Error ? err.message : String(err);
+    console.error("[avatar session failed]", why);
+    // Anam's own error text (for example a wrong key). It never contains the key itself.
+    res.status(AVATAR_ENABLED ? 502 : 503).json({ error: why.slice(0, 300) });
   }
+});
+
+// The browser reports here when the live face fails, so the reason shows in this terminal too.
+let lastProblemLog = 0;
+app.post("/api/live-face-problem", (req, res) => {
+  const why = typeof req.body?.why === "string" ? req.body.why.replace(/[\r\n]+/g, " ").slice(0, 400) : "";
+  if (why && Date.now() - lastProblemLog > 2000) {
+    lastProblemLog = Date.now();
+    console.warn(`[live face failed in the browser, using photo mode] ${why}`);
+  }
+  res.status(204).end();
 });
 
 // One sentence of Clara's ElevenLabs voice, as raw PCM for Anam to lip-sync.
@@ -116,7 +129,14 @@ if (process.env.NODE_ENV === "production") {
 
 app.listen(PORT, () => {
   console.log(`${TUTOR_NAME} server on http://localhost:${PORT} (${DEMO ? "demo mode, no Claude key" : `live, ${MODEL}`})`);
-  console.log(avatarSetupProblem() ?? (VOICE_ENABLED ? "Live face on (Anam), voice from ElevenLabs" : "Live face on (Anam)"));
+  console.log(
+    avatarSetupProblem() ??
+      (VOICE_ENABLED
+        ? "Live face on (Anam), voice from ElevenLabs. Run `npm run link-voice` once so Anam speaks her voice and she stops when you talk."
+        : ANAM_SPEAKS
+          ? "Live face on (Anam), speaking and listening with her voice"
+          : "Live face on (Anam)"),
+  );
   const vp = voiceSetupProblem();
   if (vp) console.log(vp);
 });

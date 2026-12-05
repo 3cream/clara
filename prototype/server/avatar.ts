@@ -12,8 +12,17 @@ const API_BASE = process.env.ANAM_API_BASE ?? "https://api.anam.ai";
 const KEY = process.env.ANAM_API_KEY ?? "";
 const AVATAR_ID = process.env.ANAM_AVATAR_ID ?? "";
 const VOICE_ID = process.env.ANAM_VOICE_ID ?? "";
-// Optional facial style. Works on Cara 4 avatars only: happy, warm, playful, supportive.
-const STYLE = process.env.ANAM_STYLE ?? "";
+// cara-4-latest is Anam's newest face model. Set ANAM_AVATAR_MODEL=cara-4 to pin the stable one.
+const AVATAR_MODEL = process.env.ANAM_AVATAR_MODEL ?? "cara-4-latest";
+// How her face behaves while she talks, and while she listens and pauses. Plain English.
+const SPEAKING_STYLE =
+  process.env.ANAM_SPEAKING_STYLE ??
+  "A warm, encouraging young tutor on a video call. Natural, lively facial expressions that follow what she says: smiles when she praises, looks thoughtful when she explains, raises her eyebrows when she asks a question.";
+const LISTENING_STYLE =
+  process.env.ANAM_LISTENING_STYLE ??
+  "Listens attentively to the student with friendly eye contact. Nods now and then, gives small encouraging smiles, blinks naturally, and looks interested, the way a real person listens on a video call.";
+// 0 is subtle, 1 is the strongest. Too high can look unstable.
+const EXPRESSIVITY = Number(process.env.ANAM_EXPRESSIVITY ?? 0.6);
 const MAX_SESSION_SECONDS = Number(process.env.ANAM_MAX_SESSION_SECONDS ?? 1800);
 
 // With Clara's ElevenLabs voice on, Anam only draws her face, so it needs no Anam voice.
@@ -63,7 +72,12 @@ export async function createAvatarSession(): Promise<string> {
     languageCode: "en",
     maxSessionLengthSeconds: MAX_SESSION_SECONDS,
   };
-  if (STYLE) personaConfig.directorNotes = { presetStyle: STYLE };
+  personaConfig.avatarModel = AVATAR_MODEL;
+  const notes: Record<string, unknown> = {};
+  if (SPEAKING_STYLE) notes.customStylePrompt = SPEAKING_STYLE;
+  if (LISTENING_STYLE) notes.customIdlingStylePrompt = LISTENING_STYLE;
+  if (Number.isFinite(EXPRESSIVITY)) notes.expressivity = Math.min(1, Math.max(0, EXPRESSIVITY));
+  if (Object.keys(notes).length) personaConfig.directorNotes = notes;
 
   const r = await fetch(`${API_BASE}/v1/auth/session-token`, {
     method: "POST",

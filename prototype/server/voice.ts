@@ -11,10 +11,13 @@ const MODEL = process.env.ELEVENLABS_MODEL ?? "eleven_multilingual_v2";
 const API_BASE = process.env.ELEVENLABS_API_BASE ?? "https://api.elevenlabs.io";
 
 export const VOICE_SAMPLE_RATE = 24_000; // 16-bit mono PCM, what Anam's audio input takes
-export const VOICE_ENABLED = Boolean(KEY && VOICE_ID);
+// CLARA_VOICE=anam: Anam speaks voice 9 itself (set up by `npm run link-voice`), so it can also
+// hear the student and stop Clara when they talk. Then this server-side voice is not used.
+export const ANAM_SPEAKS = (process.env.CLARA_VOICE ?? "").toLowerCase() === "anam";
+export const VOICE_ENABLED = Boolean(KEY && VOICE_ID) && !ANAM_SPEAKS;
 
 export function voiceSetupProblem(): string | null {
-  if (VOICE_ENABLED) return null;
+  if (VOICE_ENABLED || ANAM_SPEAKS) return null;
   if (!KEY && !VOICE_ID) return null; // not configured at all: Anam's built-in voice is used
   return `Clara's ElevenLabs voice is off. Missing in .env: ${[!KEY && "ELEVENLABS_API_KEY", !VOICE_ID && "ELEVENLABS_VOICE_ID"].filter(Boolean).join(", ")}`;
 }

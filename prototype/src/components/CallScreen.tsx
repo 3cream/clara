@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { BoardAction, ShowPopup } from "../../shared/events";
 import { TUTOR } from "../config";
-import { getAvatarToken, newSession, streamTurn } from "../lib/api";
+import { getAvatarToken, newSession, reportLiveFaceProblem, streamTurn } from "../lib/api";
 import { LiveAvatar } from "../lib/avatar";
 import { Ears, Voice, type Listener, type Speaker } from "../lib/speech";
 import { CamIcon, CaptionsIcon, HandIcon, HeadphonesIcon, MicIcon, PhoneIcon, SpeakerIcon } from "./Icons";
@@ -39,6 +39,8 @@ export function CallScreen({ demo, avatar, avatarVoice, onEnd }: {
   const [seconds, setSeconds] = useState(0);
   // Live face (Anam). Falls back to the photo and browser speech if it fails.
   const [live, setLive] = useState<LiveState>(avatar ? "connecting" : "off");
+  // Why the live face failed, shown on screen so a broken setup isn't mistaken for "just a photo".
+  const [liveProblem, setLiveProblem] = useState<string | null>(null);
 
   // Refs hold live call state so speech callbacks always see current values.
   const session = useRef<string | null>(null);
@@ -199,6 +201,8 @@ export function CallScreen({ demo, avatar, avatarVoice, onEnd }: {
       a.onLost = (why) => {
         if (cancelled || voice.current !== a) return;
         console.warn("[live face unavailable, using photo mode]", why);
+        setLiveProblem(why);
+        reportLiveFaceProblem(why);
         const unspoken = a.takeUnspoken();
         a.stop();
         if (ears.current === a) ears.current = null;
@@ -310,6 +314,14 @@ export function CallScreen({ demo, avatar, avatarVoice, onEnd }: {
       )}
 
       {camOn && <video ref={selfView} className="self-view" autoPlay muted playsInline />}
+
+      {liveProblem && (
+        <div className="live-problem" role="status">
+          <b>Clara's live face couldn't connect, so this is her photo and the backup voice.</b>
+          <span>{liveProblem}</span>
+          <button onClick={() => setLiveProblem(null)} aria-label="Dismiss">×</button>
+        </div>
+      )}
 
       <div className="bottom">
         {micProblem ? (

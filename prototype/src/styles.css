@@ -162,6 +162,9 @@ button:disabled { cursor: default; opacity: 0.45; }
 .you-pill { display: flex; align-items: center; gap: 8px; max-width: 640px; backdrop-filter: blur(10px); background: rgba(60,207,142,0.18); border: 1px solid rgba(60,207,142,0.45); color: #e3fff2; padding: 7px 14px; border-radius: 999px; font-size: 15px; font-style: italic; }
 .you-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--good); flex: none; animation: blink 0.9s infinite; }
 .muted-pill { background: rgba(255,255,255,0.12); border-color: rgba(255,255,255,0.25); color: #e6e8ff; font-style: normal; }
+.live-problem { position: absolute; top: 64px; left: 50%; transform: translateX(-50%); z-index: 6; max-width: min(640px, calc(100% - 32px)); display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; background: rgba(255,200,97,0.16); border: 1px solid rgba(255,200,97,0.45); color: var(--warn); padding: 10px 14px; border-radius: 14px; font-size: 14px; backdrop-filter: blur(12px); }
+.live-problem span { grid-column: 1; opacity: 0.85; font-size: 13px; word-break: break-word; }
+.live-problem button { grid-column: 2; grid-row: 1 / span 2; align-self: start; background: none; border: 0; color: inherit; font-size: 20px; line-height: 1; cursor: pointer; }
 .mic-problem { max-width: 560px; text-align: center; background: rgba(255,200,97,0.16); border: 1px solid rgba(255,200,97,0.45); color: var(--warn); padding: 10px 16px; border-radius: 14px; font-size: 15px; }
 .controls { display: flex; gap: 12px; padding: 10px 14px; border-radius: 999px; backdrop-filter: blur(16px); background: rgba(20,24,52,0.55); border: 1px solid rgba(255,255,255,0.08); }
 .ctl { width: 52px; height: 52px; border-radius: 50%; border: 0; background: rgba(255,255,255,0.12); display: grid; place-items: center; transition: background 0.15s, transform 0.1s; }
