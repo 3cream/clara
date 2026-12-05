@@ -39,7 +39,7 @@ export default function App() {
   const decline = useCallback(() => setScreen("home"), []);
 
   if (screen === "ringing") return <Ringing onAccept={accept} onDecline={decline} />;
-  if (screen === "call") return <CallScreen demo={health?.mode === "demo"} onEnd={(s) => { setSummary(s); setScreen("ended"); }} />;
+  if (screen === "call") return <CallScreen demo={health?.mode === "demo"} avatar={health?.avatar ?? false} onEnd={(s) => { setSummary(s); setScreen("ended"); }} />;
 
   if (screen === "ended" && summary) {
     return (

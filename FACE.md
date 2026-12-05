@@ -42,6 +42,8 @@ Nuance Labs built layer 2 themselves (their full-duplex model, Nuplex). That too
 6. **Build the face test page.** A simple web page with a call screen where the chosen vendor's live face talks and you can talk back. Claude builds this once you have one API key.
 7. **Pick the winner** and connect it to the tutor brain.
 
+**Status (December 5, 2026):** Clara's live face is built on Anam and connected to the tutor brain. Anam renders her face and voice and hears the student. Claude writes everything she says. Once you have an Anam key and Clara's avatar, follow "Turn on Clara's live face" in `prototype/README.md`. Simli and Tavus remain backups if Anam's quality or price disappoints.
+
 ## 5. What I need from you
 
 - Your pick of faces, or what to change.

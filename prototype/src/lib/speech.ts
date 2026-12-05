@@ -20,8 +20,30 @@ function getRecognitionCtor(): RecognitionCtor | null {
 
 export const canListen = () => getRecognitionCtor() !== null;
 
+/** Clara's voice. Browser speech (Voice) or the live avatar (LiveAvatar). */
+export interface Speaker {
+  enabled: boolean;
+  onSpeakingChange: (speaking: boolean) => void;
+  readonly speaking: boolean;
+  push(delta: string): void;
+  flush(): void;
+  cancel(): void;
+}
+
+/** Clara's ears. Browser recognition (Ears) or the live avatar's transcription. */
+export interface Listener {
+  onInterim: (text: string) => void;
+  onUtterance: (text: string) => void;
+  onBlocked: (reason: string) => void;
+  readonly supported: boolean;
+  start(): void;
+  pause(): void;
+  resume(): void;
+  stop(): void;
+}
+
 /** Listens to the student. Collects finished phrases and sends them after a short pause. */
-export class Ears {
+export class Ears implements Listener {
   onInterim: (text: string) => void = () => {};
   onUtterance: (text: string) => void = () => {};
   onBlocked: (reason: string) => void = () => {};
@@ -83,7 +105,7 @@ export class Ears {
 }
 
 /** The tutor's voice. Speaks streamed text sentence by sentence so she starts talking sooner. */
-export class Voice {
+export class Voice implements Speaker {
   enabled = true;
   onSpeakingChange: (speaking: boolean) => void = () => {};
   private buffer = "";

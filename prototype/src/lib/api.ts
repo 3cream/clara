@@ -12,6 +12,12 @@ export async function newSession(): Promise<string> {
   return (await r.json()).sessionId;
 }
 
+export async function getAvatarToken(): Promise<string> {
+  const r = await fetch("/api/avatar/session", { method: "POST" });
+  if (!r.ok) throw new Error("Live face unavailable");
+  return (await r.json()).sessionToken;
+}
+
 // Streams one tutor turn. Resolves when the server finishes or the signal aborts.
 export async function streamTurn(
   sessionId: string,

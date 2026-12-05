@@ -1,0 +1,51 @@
+// Clara's live face, powered by Anam (https://lab.anam.ai).
+// The browser never sees the Anam API key. It asks this server for a short-lived
+// session token, then streams the face straight from Anam over WebRTC.
+// Claude still writes every word Clara says: "CUSTOMER_CLIENT_V1" tells Anam
+// that our app supplies the words, and Anam only renders the face and voice
+// and transcribes what the student says.
+
+import { TUTOR_NAME } from "./persona.js";
+
+const API_BASE = process.env.ANAM_API_BASE ?? "https://api.anam.ai";
+const KEY = process.env.ANAM_API_KEY ?? "";
+const AVATAR_ID = process.env.ANAM_AVATAR_ID ?? "";
+const VOICE_ID = process.env.ANAM_VOICE_ID ?? "";
+// Optional facial style. Works on Cara 4 avatars only: happy, warm, playful, supportive.
+const STYLE = process.env.ANAM_STYLE ?? "";
+const MAX_SESSION_SECONDS = Number(process.env.ANAM_MAX_SESSION_SECONDS ?? 1800);
+
+export const AVATAR_ENABLED = Boolean(KEY && AVATAR_ID && VOICE_ID);
+
+export function avatarSetupProblem(): string | null {
+  if (AVATAR_ENABLED) return null;
+  const missing = [!KEY && "ANAM_API_KEY", !AVATAR_ID && "ANAM_AVATAR_ID", !VOICE_ID && "ANAM_VOICE_ID"].filter(Boolean);
+  return `Live face is off. Missing in .env: ${missing.join(", ")}`;
+}
+
+export async function createAvatarSession(): Promise<string> {
+  if (!AVATAR_ENABLED) throw new Error(avatarSetupProblem() ?? "Live face is off");
+  const personaConfig: Record<string, unknown> = {
+    name: TUTOR_NAME,
+    avatarId: AVATAR_ID,
+    voiceId: VOICE_ID,
+    llmId: "CUSTOMER_CLIENT_V1",
+    // Not used for replies (Claude writes those), but keeps the persona labeled.
+    systemPrompt: `You are ${TUTOR_NAME}, a friendly AI algebra tutor.`,
+    languageCode: "en",
+    maxSessionLengthSeconds: MAX_SESSION_SECONDS,
+  };
+  if (STYLE) personaConfig.directorNotes = { presetStyle: STYLE };
+
+  const r = await fetch(`${API_BASE}/v1/auth/session-token`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${KEY}` },
+    body: JSON.stringify({ personaConfig }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  const body = (await r.json().catch(() => ({}))) as { sessionToken?: string; message?: string; error?: string };
+  if (!r.ok || !body.sessionToken) {
+    throw new Error(`Anam session token failed (${r.status}): ${body.message ?? body.error ?? "no token in response"}`);
+  }
+  return body.sessionToken;
+}

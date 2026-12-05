@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import type { BoardAction, ShowPopup } from "../../shared/events";
 import { TUTOR } from "../config";
-import { newSession, streamTurn } from "../lib/api";
-import { Ears, Voice } from "../lib/speech";
+import { getAvatarToken, newSession, streamTurn } from "../lib/api";
+import { LiveAvatar } from "../lib/avatar";
+import { Ears, Voice, type Listener, type Speaker } from "../lib/speech";
 import { CamIcon, CaptionsIcon, HandIcon, HeadphonesIcon, MicIcon, PhoneIcon, SpeakerIcon } from "./Icons";
 import { InfoBox, type InfoItem } from "./InfoBox";
 import { Popup } from "./Popup";
@@ -12,8 +13,11 @@ export interface CallSummary { seconds: number; problems: number }
 
 const fmtTime = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 const FADE_MS = 450;
+const VIDEO_ID = "clara-live-video";
 
-export function CallScreen({ demo, onEnd }: { demo: boolean; onEnd: (s: CallSummary) => void }) {
+type LiveState = "off" | "connecting" | "playing";
+
+export function CallScreen({ demo, avatar, onEnd }: { demo: boolean; avatar: boolean; onEnd: (s: CallSummary) => void }) {
   const [face, setFace] = useState<FaceState>("thinking");
   const [caption, setCaption] = useState("");
   const [heard, setHeard] = useState("");
@@ -27,17 +31,21 @@ export function CallScreen({ demo, onEnd }: { demo: boolean; onEnd: (s: CallSumm
   const [camOn, setCamOn] = useState(false);
   const [micProblem, setMicProblem] = useState<string | null>(null);
   const [seconds, setSeconds] = useState(0);
+  // Live face (Anam). Falls back to the photo and browser speech if it fails.
+  const [live, setLive] = useState<LiveState>(avatar ? "connecting" : "off");
 
   // Refs hold live call state so speech callbacks always see current values.
   const session = useRef<string | null>(null);
-  const ears = useRef<Ears | null>(null);
-  const voice = useRef<Voice | null>(null);
+  const ears = useRef<Listener | null>(null);
+  const voice = useRef<Speaker | null>(null);
   const turn = useRef<AbortController | null>(null);
   const streamDone = useRef(true);
   const spokeThisTurn = useRef(false);
   const earsStarted = useRef(false);
   const micOnRef = useRef(micOn);
   const headphonesRef = useRef(headphones);
+  const voiceOnRef = useRef(voiceOn);
+  const liveRef = useRef(avatar);
   const infoRef = useRef(info);
   const hideTimer = useRef<number | undefined>(undefined);
   const problems = useRef(0);
@@ -45,7 +53,12 @@ export function CallScreen({ demo, onEnd }: { demo: boolean; onEnd: (s: CallSumm
   const selfView = useRef<HTMLVideoElement>(null);
   micOnRef.current = micOn;
   headphonesRef.current = headphones;
+  voiceOnRef.current = voiceOn;
   infoRef.current = info;
+
+  // The live face cancels its own echo, so the mic can stay open while Clara talks,
+  // just like headphones mode. Browser speech without headphones takes turns instead.
+  const fullDuplex = () => headphonesRef.current || liveRef.current;
 
   const backToListening = () => {
     // Short silences between sentences keep the speaking look instead of flickering.
@@ -101,7 +114,7 @@ export function CallScreen({ demo, onEnd }: { demo: boolean; onEnd: (s: CallSumm
     turn.current = ctrl;
     streamDone.current = false;
     spokeThisTurn.current = false;
-    if (!headphonesRef.current) ears.current?.pause();
+    if (!fullDuplex()) ears.current?.pause();
     setFace("thinking");
     setCaption("");
     try {
@@ -129,27 +142,61 @@ export function CallScreen({ demo, onEnd }: { demo: boolean; onEnd: (s: CallSumm
   };
 
   useEffect(() => {
-    const v = new Voice(TUTOR.preferredVoices);
-    const e = new Ears();
-    voice.current = v;
-    ears.current = e;
-    v.onSpeakingChange = (speaking) => (speaking ? setFace("speaking") : backToListening());
-    e.onInterim = (t) => {
-      setHeard(t);
-      // With headphones the mic stays open, so the student can talk over Clara to interrupt.
-      if (t.length > 3 && headphonesRef.current && (v.speaking || turn.current)) interrupt();
+    let cancelled = false;
+
+    const wire = (v: Speaker, e: Listener) => {
+      voice.current = v;
+      ears.current = e;
+      v.enabled = voiceOnRef.current;
+      v.onSpeakingChange = (speaking) => (speaking ? setFace("speaking") : backToListening());
+      e.onInterim = (t) => {
+        setHeard(t);
+        // When the mic stays open, the student can talk over Clara to interrupt.
+        if (t.length > 3 && fullDuplex() && (v.speaking || turn.current)) interrupt();
+      };
+      e.onUtterance = (t) => {
+        setPopup((p) => (p?.data.kind === "quiz" ? null : p)); // a spoken answer closes the quiz card
+        void send(t);
+      };
+      e.onBlocked = (reason) => { setMicProblem(reason); setMicOn(false); micOnRef.current = false; };
     };
-    e.onUtterance = (t) => {
-      setPopup((p) => (p?.data.kind === "quiz" ? null : p)); // a spoken answer closes the quiz card
-      void send(t);
+
+    const startBrowserSpeech = (carryOver = "") => {
+      const v = new Voice(TUTOR.preferredVoices);
+      const e = new Ears();
+      wire(v, e);
+      if (!e.supported) {
+        setMicProblem(`Talking to ${TUTOR.name} needs a browser with speech recognition. Open this page in Chrome or Edge.`);
+        setMicOn(false);
+        micOnRef.current = false;
+      } else if (earsStarted.current) {
+        e.start();
+        if (!micOnRef.current || (turn.current && !fullDuplex())) e.pause();
+      }
+      if (carryOver.trim()) { v.push(carryOver); if (streamDone.current) v.flush(); }
     };
-    e.onBlocked = (reason) => { setMicProblem(reason); setMicOn(false); };
-    if (!e.supported) {
-      setMicProblem(`Talking to ${TUTOR.name} needs a browser with speech recognition. Open this page in Chrome or Edge.`);
-      setMicOn(false);
+
+    if (avatar) {
+      const a = new LiveAvatar(VIDEO_ID);
+      wire(a, a);
+      a.onBargeIn = () => interrupt();
+      a.onVideo = () => setLive("playing");
+      a.onLost = (why) => {
+        if (cancelled || voice.current !== a) return;
+        console.warn("[live face unavailable, using photo mode]", why);
+        const unspoken = a.takeUnspoken();
+        a.stop();
+        liveRef.current = false;
+        setLive("off");
+        startBrowserSpeech(unspoken);
+      };
+      getAvatarToken()
+        .then((token) => (cancelled ? undefined : a.connect(token)))
+        .catch((err) => a.onLost(err instanceof Error ? err.message : String(err)));
+    } else {
+      startBrowserSpeech();
     }
 
-    let cancelled = false;
     newSession()
       .then((id) => {
         if (cancelled) return;
@@ -164,8 +211,8 @@ export function CallScreen({ demo, onEnd }: { demo: boolean; onEnd: (s: CallSumm
       window.clearInterval(timer);
       window.clearTimeout(hideTimer.current);
       turn.current?.abort();
-      v.cancel();
-      e.stop();
+      voice.current?.cancel();
+      ears.current?.stop();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -201,7 +248,8 @@ export function CallScreen({ demo, onEnd }: { demo: boolean; onEnd: (s: CallSumm
     const on = !voiceOn;
     setVoiceOn(on);
     if (voice.current) voice.current.enabled = on;
-    if (!on) voice.current?.cancel();
+    // Browser speech stops when muted. The live face keeps talking silently so it stays in sync.
+    if (!on && !liveRef.current) voice.current?.cancel();
   };
 
   const endCall = () => {
@@ -215,7 +263,7 @@ export function CallScreen({ demo, onEnd }: { demo: boolean; onEnd: (s: CallSumm
 
   return (
     <div className={`call ${info ? "has-info" : ""}`}>
-      <TutorFace state={face} />
+      <TutorFace state={face} live={live === "off" ? undefined : { videoId: VIDEO_ID, playing: live === "playing" }} />
 
       <header className="call-top">
         <div className="call-who">
@@ -223,6 +271,7 @@ export function CallScreen({ demo, onEnd }: { demo: boolean; onEnd: (s: CallSumm
           <span className="badge-ai" title={`${TUTOR.name} is an AI, not a real person`}>AI</span>
         </div>
         <div className="call-meta">
+          {live === "connecting" && <span className="demo-pill" title={`Connecting ${TUTOR.name}'s live video`}>Connecting video…</span>}
           {demo && <span className="demo-pill" title="No Claude key set, so Clara's replies are scripted">Demo mode</span>}
           <span className="timer">{fmtTime(seconds)}</span>
         </div>
@@ -259,8 +308,8 @@ export function CallScreen({ demo, onEnd }: { demo: boolean; onEnd: (s: CallSumm
           <button className={`ctl ${voiceOn ? "" : "off"}`} onClick={toggleVoice} title={voiceOn ? `Mute ${TUTOR.name}` : `Unmute ${TUTOR.name}`}><SpeakerIcon off={!voiceOn} /></button>
           <button className={`ctl ${captionsOn ? "on" : ""}`} onClick={() => setCaptionsOn((c) => !c)} title={captionsOn ? "Hide captions" : "Show captions"}><CaptionsIcon /></button>
           <button className={`ctl ${camOn ? "on" : ""}`} onClick={() => setCamOn((c) => !c)} title={camOn ? "Turn camera off" : "Turn camera on"}><CamIcon off={!camOn} /></button>
-          <button className={`ctl ${headphones ? "on" : ""}`} onClick={() => setHeadphones((h) => !h)}
-            title={headphones ? `Headphones mode on: talk over ${TUTOR.name} to interrupt` : `Headphones mode: interrupt ${TUTOR.name} by talking. Use with headphones.`}><HeadphonesIcon /></button>
+          {live === "off" && <button className={`ctl ${headphones ? "on" : ""}`} onClick={() => setHeadphones((h) => !h)}
+            title={headphones ? `Headphones mode on: talk over ${TUTOR.name} to interrupt` : `Headphones mode: interrupt ${TUTOR.name} by talking. Use with headphones.`}><HeadphonesIcon /></button>}
           <button className="ctl" onClick={() => interrupt()} disabled={!busy} title={`Stop ${TUTOR.name} so you can talk`}><HandIcon /></button>
           <button className="ctl end" onClick={endCall} title="End call"><PhoneIcon hangup /></button>
         </div>

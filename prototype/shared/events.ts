@@ -50,4 +50,6 @@ export interface HealthInfo {
   mode: "live" | "demo";
   tutor: string;
   model: string | null;
+  /** True when the server can start Clara's live Anam face. */
+  avatar: boolean;
 }

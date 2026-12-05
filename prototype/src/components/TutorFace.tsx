@@ -10,9 +10,16 @@ const LABEL: Record<FaceState, string> = {
   speaking: "Speaking",
 };
 
-// Photo mode: the still portrait with lightweight motion. A live avatar engine
-// (Anam, Simli, Tavus) replaces the <img> with its video stream later.
-export function TutorFace({ state, size = "large" }: { state: FaceState; size?: "large" | "ring" }) {
+export interface LiveFace {
+  /** id of the <video> element Anam streams into. */
+  videoId: string;
+  /** True once real video frames are showing. Until then the photo stays visible. */
+  playing: boolean;
+}
+
+// Two modes. Photo mode: the still portrait with lightweight motion.
+// Live mode: Anam's lip-synced video of Clara, shown over the photo once it plays.
+export function TutorFace({ state, size = "large", live }: { state: FaceState; size?: "large" | "ring"; live?: LiveFace }) {
   const [photoIndex, setPhotoIndex] = useState(0);
   const photo = TUTOR.photos[photoIndex];
 
@@ -33,10 +40,19 @@ export function TutorFace({ state, size = "large" }: { state: FaceState; size?: 
   if (size === "ring") return <div className="ring-avatar">{portrait}</div>;
 
   return (
-    <div className={`face face-${state}`}>
+    <div className={`face face-${state} ${live?.playing ? "face-live" : ""}`}>
       <div className="face-backdrop" aria-hidden>{portrait}</div>
       <div className="face-shift">
         <div className="face-motion">{portrait}</div>
+        {live && (
+          <video
+            id={live.videoId}
+            className={`face-video ${live.playing ? "playing" : ""}`}
+            autoPlay
+            playsInline
+            aria-label={`${TUTOR.name}, your AI tutor, live`}
+          />
+        )}
         {state !== "idle" && (
           <div className={`face-status status-${state}`}>
             {state === "speaking" ? (

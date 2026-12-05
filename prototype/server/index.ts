@@ -5,6 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { HealthInfo, TutorEvent } from "../shared/events.js";
 import { MODEL, runLiveTurn, type Session } from "./brain.js";
+import { AVATAR_ENABLED, avatarSetupProblem, createAvatarSession } from "./avatar.js";
 import { runDemoTurn } from "./demo.js";
 import { TUTOR_NAME } from "./persona.js";
 
@@ -23,7 +24,7 @@ const app = express();
 app.use(express.json({ limit: "64kb" }));
 
 app.get("/api/health", (_req, res) => {
-  const info: HealthInfo = { mode: DEMO ? "demo" : "live", tutor: TUTOR_NAME, model: DEMO ? null : MODEL };
+  const info: HealthInfo = { mode: DEMO ? "demo" : "live", tutor: TUTOR_NAME, model: DEMO ? null : MODEL, avatar: AVATAR_ENABLED };
   res.json(info);
 });
 
@@ -31,6 +32,16 @@ app.post("/api/session", (_req, res) => {
   const id = randomUUID();
   sessions.set(id, { messages: [], interrupted: false, lastUsed: Date.now() });
   res.json({ sessionId: id });
+});
+
+// Hands the browser a short-lived Anam token so it can stream Clara's live face.
+app.post("/api/avatar/session", async (_req, res) => {
+  try {
+    res.json({ sessionToken: await createAvatarSession() });
+  } catch (err) {
+    console.error("[avatar session failed]", err instanceof Error ? err.message : err);
+    res.status(AVATAR_ENABLED ? 502 : 503).json({ error: "Live face unavailable" });
+  }
 });
 
 app.post("/api/turn", async (req, res) => {
@@ -70,4 +81,5 @@ if (process.env.NODE_ENV === "production") {
 
 app.listen(PORT, () => {
   console.log(`${TUTOR_NAME} server on http://localhost:${PORT} (${DEMO ? "demo mode, no Claude key" : `live, ${MODEL}`})`);
+  console.log(avatarSetupProblem() ?? "Live face on (Anam)");
 });
